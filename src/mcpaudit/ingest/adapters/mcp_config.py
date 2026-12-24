@@ -54,7 +54,9 @@ def _looks_like_server_map(value: Any) -> bool:
     return bool(entries) and all(_SERVER_KEYS & v.keys() for v in entries)
 
 
-def _server_maps(doc: Document) -> Iterator[tuple[str, str, Mapping[str, Any]]]:
+def _server_maps(
+    doc: Document, forced: str | None = None
+) -> Iterator[tuple[str, str, Mapping[str, Any]]]:
     """Yield (pointer, client_format, server_map)."""
     root = doc.root
     if not isinstance(root, dict):
@@ -67,7 +69,8 @@ def _server_maps(doc: Document) -> Iterator[tuple[str, str, Mapping[str, Any]]]:
             yield "/mcp_servers", "codex", servers
         return
     if isinstance(root.get("mcpServers"), dict):
-        yield "/mcpServers", _guess_format(name, path, root["mcpServers"]), root["mcpServers"]
+        fmt = forced or _guess_format(name, path, root["mcpServers"])
+        yield "/mcpServers", fmt, root["mcpServers"]
     if _looks_like_server_map(root.get("servers")):
         yield "/servers", "vscode", root["servers"]
     mcp = root.get("mcp")
@@ -179,10 +182,26 @@ def _server(
     )
 
 
-def adapt(doc: Document) -> tuple[list[ClientConfig], list[Diagnostic]]:
+CLIENT_FORMATS = (
+    "claude_desktop",
+    "mcp_json",
+    "claude_code_user",
+    "cursor",
+    "windsurf",
+    "cline",
+    "copilot",
+    "vscode",
+    "vscode_settings",
+    "codex",
+    "generic",
+)
+
+
+def adapt(doc: Document, forced: str | None = None) -> tuple[list[ClientConfig], list[Diagnostic]]:
+    """`forced` overrides structural format detection for `mcpServers` maps."""
     configs: list[ClientConfig] = []
     diags: list[Diagnostic] = []
-    maps = list(_server_maps(doc))
+    maps = list(_server_maps(doc, forced))
     if not maps:
         return configs, diags
     by_format: dict[str, list[ServerDefinition]] = {}

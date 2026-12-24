@@ -16,11 +16,13 @@ from mcpaudit.ingest.adapters import dependencies, mcp_config, metadata, tool_ca
 _Step = Callable[[], tuple[Sequence[Artifact], Sequence[Diagnostic]]]
 
 
-def normalise(doc: Document) -> tuple[list[Artifact], list[Diagnostic]]:
+def normalise(
+    doc: Document, client_format: str | None = None
+) -> tuple[list[Artifact], list[Diagnostic]]:
     artifacts: list[Artifact] = [doc]
     diags: list[Diagnostic] = []
     steps: tuple[tuple[str, _Step], ...] = (
-        ("mcp_config", lambda: mcp_config.adapt(doc)),
+        ("mcp_config", lambda: mcp_config.adapt(doc, client_format)),
         ("server_json", lambda: (metadata.adapt_server_json(doc), [])),
         ("tool_catalog", lambda: (tool_catalog.adapt(doc), [])),
         ("dependencies", lambda: dependencies.adapt(doc)),

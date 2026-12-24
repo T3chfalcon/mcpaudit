@@ -58,7 +58,8 @@ def _module_name(path: Path) -> str:
 def _violations(path: Path, module: str | None = None) -> list[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     module = module or _module_name(path)
-    allow_network = module.startswith("mcpaudit.live")
+    # mcpaudit.live (planned) and the explicit `db download` command may use the network.
+    allow_network = module.startswith("mcpaudit.live") or module == "mcpaudit.vulndb.download"
     found: list[str] = []
     for node in ast.walk(tree):
         names: list[str] = []

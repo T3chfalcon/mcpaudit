@@ -3,37 +3,78 @@
 Deterministic security auditing for Model Context Protocol (MCP) server
 configurations, tool definitions, dependencies and server metadata.
 
-> **Status: Phase 3 (detection rules).** The scanning engine, safe ingestion,
-> input adapters and 53 detection rules exist and are tested (every rule has
-> positive and negative cases). There is **no CLI yet** (Phase 4); the engine
-> is used as a Python library for now.
+MCPAudit reads MCP client configs (Claude Desktop, Claude Code / `.mcp.json`,
+VS Code, Cursor, Windsurf, Codex, Cline), tool/resource/prompt metadata,
+`server.json`, npm/PyPI manifests and OAuth metadata. It reports
+security-relevant conditions with evidence, severity rationale and remediation.
+It never executes, installs or contacts anything it scans.
 
-Development setup (needs [uv](https://docs.astral.sh/uv/)):
+> **Status: Phase 4 (CLI).** Engine, 53 detection rules, JSON/Markdown/HTML
+> reports and the `mcpaudit` CLI are implemented and tested. Not yet built:
+> web API and dashboard (Phases 5–6), optional AI explanations (Phase 7), live
+> metadata mode. Cursor, Windsurf and Codex config formats are supported but
+> **not verified** against current vendor documentation (see
+> [docs/RESEARCH.md](docs/RESEARCH.md) §6).
+
+## Install
+
+Requires Python 3.12+. MCPAudit is not published to PyPI yet. Install from a
+checkout:
+
+```bash
+uv tool install .        # or: pipx install .   or: pip install . (in a virtualenv)
+mcpaudit version
+```
+
+Development:
 
 ```bash
 uv sync --locked
-uv run pytest -m "not timing"   # fast suite
-uv run pytest -m timing         # ReDoS / performance budgets (no coverage)
+uv run pytest -m "not timing"   # main suite
+uv run pytest -m timing         # ReDoS / performance budgets (run without coverage)
 ```
 
-## Design documents
+Linux and macOS are supported. Docker packaging is planned for Phase 8.
 
-| Document | Contents |
-|---|---|
-| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Scope, result classification, functional and non-functional requirements, definition of done |
-| [docs/RESEARCH.md](docs/RESEARCH.md) | MCP protocol facts (2026-07-28 revision), client config formats, attack classes, with sources |
-| [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | What MCPAudit detects (and doesn't), and threats to MCPAudit itself |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, scan pipeline, data model and rule contracts, scoring formula, redaction, live client, API, DB |
-| [docs/DETECTION_RULES.md](docs/DETECTION_RULES.md) | Generated rule catalogue: 53 implemented rules with logic, limitations and test counts; 9 planned |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Engineering decisions for ambiguous requirements |
+## Quick start
+
+```bash
+mcpaudit scan ~/.claude.json                 # one config file
+mcpaudit scan .                              # a project directory
+mcpaudit scan . -v                           # evidence, rationale, remediation
+mcpaudit scan . -f html -o mcpaudit.html     # report file
+mcpaudit db import npm-all.zip               # enable known-vulnerability checks (offline)
+mcpaudit rules show MCP-INJ-004
+```
+
+Exit codes: `0` pass, `1` results at or above `--fail-on` (default high), `2`
+usage error, `3` scan could not be completed (including "nothing scannable"),
+`130` interrupted. Full reference: [docs/CLI.md](docs/CLI.md).
 
 ## Principles
 
 * Static analysis never proves exploitability. Results are classified as
   **findings** (condition confirmed in the artifact), **indicators**
-  (heuristic, needs manual validation) or **observations**, and skipped
-  checks are always reported.
+  (heuristic, needs manual validation) or **observations**. Skipped checks are
+  always reported and never counted as passed. A missing vulnerability
+  database means MCP-DEP-001 is reported as skipped.
 * Scanned content is untrusted data. MCPAudit never executes, installs or
-  invokes anything it scans.
-* Severity comes from deterministic rules. The optional AI integration only
-  explains results.
+  invokes anything it scans, and makes no network calls except the explicit
+  `mcpaudit db download`.
+* Severity comes from deterministic rules. The planned AI integration will only
+  explain results.
+* Secrets are masked in every output.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/CLI.md](docs/CLI.md) | Commands, options, exit codes, examples, data locations |
+| [docs/DETECTION_RULES.md](docs/DETECTION_RULES.md) | Generated rule catalogue: 53 rules with logic, limitations and test counts; 9 planned |
+| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Scope, result classification, requirements, definition of done |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, pipeline, contracts, scoring, redaction |
+| [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | What MCPAudit detects (and doesn't), and threats to MCPAudit itself |
+| [docs/RESEARCH.md](docs/RESEARCH.md) | MCP protocol facts (2026-07-28), client formats and their verification status |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Engineering decisions |
+| [docs/PROGRESS.md](docs/PROGRESS.md) | Phase-by-phase development progress |
+| [CHANGELOG.md](CHANGELOG.md) | Changes |

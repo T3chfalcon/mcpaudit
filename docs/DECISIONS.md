@@ -120,3 +120,40 @@ documented default.
 the catalogue. TOOL-010 (rug-pull diff) needs scan history (Phase 5), and
 AUTH-004 needs live mode. The other seven are straightforward additions, not
 blockers.
+
+**D-28 CLI stack.** Typer + Rich, as the brief suggests. Typer's "pretty
+exceptions" are disabled because they print local variables, which may hold
+scanned secrets. Unexpected errors print only the exception type and exit 3.
+
+**D-29 Exit codes.** 0 pass, 1 gate failed, 2 usage error, 3 could not complete,
+130 interrupted. A missing target and an empty scan (nothing parsed) are 3, not
+2: in CI an empty scan must not pass silently. `--allow-empty` opts out.
+
+**D-30 Saved scans on by default.** `mcpaudit report <scan-id>` needs stored
+results, so scans are saved as redacted JSON (0600, in a 0700 directory) under
+the user data directory. `--no-save` disables this. This is the same content as
+the JSON report, so nothing beyond what the user can already export is kept.
+The database-backed history arrives with the API in Phase 5.
+
+**D-31 Snapshot date for imported OSV data.** By default it is the newest
+`modified` timestamp among imported records, not the import time. Re-importing
+an old export therefore cannot make the data look fresh.
+
+**D-32 `db download` source and limits.** Only the export location documented
+in the osv.dev repository (`docs/data.md`) is used:
+`https://storage.googleapis.com/osv-vulnerabilities/<ECOSYSTEM>/all.zip`. The
+host is pinned, redirects are refused, environment proxies are ignored unless
+the operator opts in, a 2 GiB / 60 s limit applies, and the archive goes
+through the same importer as `db import`. OSV publishes no checksum or
+signature, so integrity rests on HTTPS (THREAT_MODEL T-12). The download module
+is the only engine-side module allowed to use the network (AST ban test plus
+import-linter exception).
+
+**D-33 Report rendering without a template engine.** JSON, Markdown and HTML
+are rendered with the stdlib (`json`, `html.escape`), so Jinja2 is not added as
+a dependency. HTML reports have no scripts, inline CSS only, and a CSP of
+`default-src 'none'`.
+
+**D-34 Indicators in the terminal.** The findings table marks heuristic
+indicators with `*` after the severity and observations with `(obs)`. A
+separate Kind column would not fit an 80-column terminal.

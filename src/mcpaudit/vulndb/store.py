@@ -121,30 +121,111 @@ def build_store(
     """Write one ecosystem's advisories into a store directory. Returns advisory count."""
     if ecosystem not in ECOSYSTEMS:
         raise VulnDbError(f"unsupported ecosystem {ecosystem!r}")
-    index: dict[str, list[dict[str, Any]]] = {}
-    count = 0
+    return import_records(
+        records, out_dir, source=source, snapshot_at=snapshot_at, ecosystems=(ecosystem,)
+    )[ecosystem]
+
+
+def import_records(
+    records: Iterable[Mapping[str, Any]],
+    out_dir: str | Path,
+    *,
+    source: str,
+    snapshot_at: datetime | None = None,
+    ecosystems: Iterable[str] = tuple(ECOSYSTEMS),
+) -> dict[str, int]:
+    """Index records for several ecosystems in one pass and update the store.
+
+    When `snapshot_at` is not given, the newest `modified` timestamp among the records
+    is used: the data cannot be fresher than its newest record. Ecosystems with no
+    records in the input are left untouched in the store.
+    """
+    wanted = [e for e in ecosystems if e in ECOSYSTEMS]
+    index: dict[str, dict[str, list[dict[str, Any]]]] = {e: {} for e in wanted}
+    counts = dict.fromkeys(wanted, 0)
+    newest: datetime | None = None
     for record in records:
-        for name, adv in compact(record, ECOSYSTEMS[ecosystem]):
-            index.setdefault(normalise_name(ecosystem, name), []).append(adv)
-            count += 1
+        modified = record.get("modified")
+        if isinstance(modified, str):
+            with contextlib.suppress(ValueError):
+                ts = datetime.fromisoformat(modified.replace("Z", "+00:00"))
+                if ts.tzinfo is not None and (newest is None or ts > newest):
+                    newest = ts
+        for eco in wanted:
+            for name, adv in compact(record, ECOSYSTEMS[eco]):
+                index[eco].setdefault(normalise_name(eco, name), []).append(adv)
+                counts[eco] += 1
+    snapshot = snapshot_at or newest
+    if snapshot is None:
+        raise VulnDbError("cannot determine snapshot date: records carry no `modified` timestamps")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True, mode=0o700)
-    _write_json(out / f"{ecosystem}.json", index)
     meta_path = out / "meta.json"
     meta: dict[str, Any] = {"format": STORE_FORMAT, "ecosystems": {}}
     if meta_path.exists():
         with contextlib.suppress(ValueError):
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            loaded = json.loads(meta_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict) and loaded.get("format") == STORE_FORMAT:
+                meta = loaded
+    written = {}
+    for eco in wanted:
+        if counts[eco] == 0 and snapshot_at is None:
+            continue  # nothing for this ecosystem in the input
+        _write_json(out / f"{eco}.json", index[eco])
+        meta.setdefault("ecosystems", {})[eco] = {
+            "advisories": counts[eco],
+            "snapshot_at": snapshot.astimezone(UTC).isoformat(),
+        }
+        written[eco] = counts[eco]
+    if not meta.get("ecosystems"):
+        raise VulnDbError("no npm or PyPI advisories found in the input")
     meta["format"] = STORE_FORMAT
     meta["source"] = source
-    meta.setdefault("ecosystems", {})[ecosystem] = {
-        "advisories": count,
-        "snapshot_at": snapshot_at.astimezone(UTC).isoformat(),
-    }
     snapshots = [datetime.fromisoformat(e["snapshot_at"]) for e in meta["ecosystems"].values()]
     meta["snapshot_at"] = min(snapshots).isoformat()  # the oldest part bounds freshness
     _write_json(meta_path, meta)
-    return count
+    return {e: written.get(e, 0) for e in wanted}
+
+
+MAX_DIR_FILES = 2_000_000
+
+
+def records_from_path(path: str | Path) -> Iterable[dict[str, Any]]:
+    """Records from a local OSV zip, a directory of OSV JSON files, or one JSON file."""
+    p = Path(path)
+    if p.is_dir():
+        return _records_from_dir(p)
+    if zipfile.is_zipfile(p):
+        return records_from_zip(p)
+    if p.suffix.lower() == ".json" and p.is_file():
+        return _records_from_dir_files([p])
+    raise VulnDbError(
+        "archive must be an OSV .zip export, a directory of OSV JSON files, or a .json file"
+    )
+
+
+def _records_from_dir(directory: Path) -> Iterable[dict[str, Any]]:
+    files = []
+    for n, f in enumerate(sorted(directory.rglob("*.json"))):
+        if n >= MAX_DIR_FILES:
+            raise VulnDbError("directory contains too many files")
+        if f.is_file() and not f.is_symlink():
+            files.append(f)
+    return _records_from_dir_files(files)
+
+
+def _records_from_dir_files(files: Iterable[Path]) -> Iterable[dict[str, Any]]:
+    for f in files:
+        try:
+            if f.stat().st_size > MAX_MEMBER_BYTES:
+                continue
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            yield data
+        elif isinstance(data, list):
+            yield from (r for r in data if isinstance(r, dict))
 
 
 def _write_json(path: Path, data: Any) -> None:
@@ -198,6 +279,13 @@ class OsvStore:
 
     def is_available(self) -> bool:
         return self._meta is not None
+
+    def ecosystems(self) -> dict[str, dict[str, Any]]:
+        """Per-ecosystem advisory counts and snapshot dates from the store metadata."""
+        eco = (self._meta or {}).get("ecosystems")
+        return (
+            {k: v for k, v in eco.items() if isinstance(v, dict)} if isinstance(eco, dict) else {}
+        )
 
     def source(self) -> str:
         return str(self._meta.get("source", "OSV")) if self._meta else "unavailable"

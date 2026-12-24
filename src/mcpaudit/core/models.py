@@ -130,6 +130,8 @@ class Inventory(_Frozen):
     tools: int
     dependency_manifests: int
     oauth_documents: int
+    unrecognised_files: list[str] = Field(default_factory=list)  # parsed, no MCP structure
+    unrecognised_count: int = 0
 
 
 class ScanResult(_Frozen):

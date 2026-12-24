@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from itertools import islice
@@ -83,6 +83,10 @@ class ScanRequest:
     baseline: Baseline | None = None
     scan_id: str | None = None
     project_id: str | None = None
+    client_format: str | None = None  # None = detect from structure
+
+
+Progress = Callable[[str], None]
 
 
 @dataclass
@@ -104,10 +108,12 @@ class Engine:
         registry: RuleRegistry | None = None,
         clock: Clock | None = None,
         vulndb: VulnDbReader | None = None,
+        progress: Progress | None = None,
     ) -> None:
         self.registry = registry if registry is not None else builtin_registry()
         self.clock = clock if clock is not None else clock_from_env()
         self.vulndb = vulndb
+        self.progress = progress or (lambda _msg: None)
 
     # -- entry points --------------------------------------------------------
     def scan(self, request: ScanRequest) -> ScanResult:
@@ -117,6 +123,7 @@ class Engine:
                 "only static mode is implemented"
             )
         started = self.clock.now()
+        self.progress("discovering files")
         discovery = discover(request.target, request.limits, exclude_globs=request.exclude_globs)
         return self._run(request, discovery, started)
 
@@ -136,13 +143,17 @@ class Engine:
         diagnostics: list[Diagnostic] = list(discovery.diagnostics)
         artifacts: list[Artifact] = []
         parsed = 0
+        unrecognised: list[str] = []
+        self.progress(f"parsing {len(discovery.files)} file(s)")
         for source in sorted(discovery.files, key=lambda f: f.rel_path):
             loaded = load_document(source, limits)
             if isinstance(loaded, Diagnostic):
                 diagnostics.append(loaded)
                 continue
             parsed += 1
-            found, diags = normalise(loaded)
+            found, diags = normalise(loaded, request.client_format)
+            if len(found) == 1:  # only the Document itself: no MCP structure recognised
+                unrecognised.append(source.rel_path)
             artifacts.extend(found)
             diagnostics.extend(diags)
 
@@ -155,6 +166,7 @@ class Engine:
             known_secrets=frozenset(known_secrets),
         )
         rule_classes = self.registry.select(request.include_rules, request.exclude_rules)
+        self.progress(f"running {len(rule_classes)} rule(s)")
         checks: list[CheckResult] = []
         pending: list[_Pending] = []
         candidates: list[Artifact] = [*artifacts, artifact_set]
@@ -186,7 +198,7 @@ class Engine:
             diagnostics=sorted(diagnostics, key=lambda d: (d.file or "", d.code, d.message)),
             findings=findings,
             summary=summarise(findings),
-            inventory=_inventory(artifacts, discovery.examined, parsed),
+            inventory=_inventory(artifacts, discovery.examined, parsed, unrecognised),
             vulndb=self._vulndb_status(),
             limitations=list(STATIC_LIMITATIONS),
         )
@@ -346,7 +358,9 @@ class Engine:
         )
 
 
-def _inventory(artifacts: Sequence[Artifact], examined: int, parsed: int) -> Inventory:
+def _inventory(
+    artifacts: Sequence[Artifact], examined: int, parsed: int, unrecognised: Sequence[str]
+) -> Inventory:
     servers = sorted(
         (
             InventoryServer(
@@ -374,6 +388,8 @@ def _inventory(artifacts: Sequence[Artifact], examined: int, parsed: int) -> Inv
         tools=sum(len(c.tools) for c in catalogs),
         dependency_manifests=sum(1 for a in artifacts if isinstance(a, DependencyManifest)),
         oauth_documents=sum(1 for a in artifacts if isinstance(a, OAuthMetadata)),
+        unrecognised_files=[escape_untrusted(p, keep_newlines=False) for p in unrecognised[:200]],
+        unrecognised_count=len(unrecognised),
     )
 
 

@@ -14,7 +14,12 @@ classifiers = [
 dependencies = [
     "packaging>=26.4",
     "pydantic>=2.14.4",
+    "rich>=15.0.0",
+    "typer>=0.29.5",
 ]
+
+[project.scripts]
+mcpaudit = "mcpaudit.cli.main:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -48,6 +53,9 @@ ignore = ["PLR0913", "PLR0917", "PLR2004", "PLR0911", "PLR0912"]
 "tests/**" = ["S101", "S105", "S106", "PLR2004", "S108", "PT018", "PLC0415", "E501", "C408", "S104"]
 # Rule modules are mostly regex tables and rule prose; long literal lines read better unwrapped.
 "src/mcpaudit/rules/*.py" = ["E501"]
+# CLI help strings and report templates are long literal text.
+"src/mcpaudit/cli/*.py" = ["E501"]
+"src/mcpaudit/reporting/*.py" = ["E501"]
 "tests/conftest.py" = ["TID251"]  # imports subprocess only to block it
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -88,11 +96,12 @@ root_package = "mcpaudit"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Engine layers: engine > baseline|rules > ingest|vulndb > core"
+name = "Layers: cli > engine > baseline|rules|reporting > ingest|vulndb > core"
 type = "layers"
 layers = [
+  "mcpaudit.cli",
   "mcpaudit.engine",
-  "mcpaudit.baseline | mcpaudit.rules",
+  "mcpaudit.baseline | mcpaudit.rules | mcpaudit.reporting",
   "mcpaudit.ingest | mcpaudit.vulndb",
   "mcpaudit.core",
 ]
@@ -102,6 +111,8 @@ name = "Engine never imports network, web, database or AI libraries (extend as p
 type = "forbidden"
 source_modules = [
   "mcpaudit.core", "mcpaudit.ingest", "mcpaudit.engine", "mcpaudit.baseline",
-  "mcpaudit.rules", "mcpaudit.vulndb",
+  "mcpaudit.rules", "mcpaudit.vulndb", "mcpaudit.reporting", "mcpaudit.cli",
 ]
 forbidden_modules = ["socket", "ssl", "http", "subprocess", "pickle"]  # urllib.request: AST ban test
+# The explicit `db download` command is the single sanctioned network path.
+ignore_imports = ["mcpaudit.vulndb.download -> ssl"]

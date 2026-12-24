@@ -1,0 +1,3 @@
+{"schema_version": "1.6.0", "id": "MCPA-TEST-0003", "modified": "2026-01-01T00:00:00Z",
+ "summary": "Test advisory with explicit version list and no severity (controlled fixture)",
+ "affected": [{"package": {"ecosystem": "PyPI", "name": "listed-only"}, "versions": ["0.3.0", "0.3.1"]}]}

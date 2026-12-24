@@ -1,0 +1,2 @@
+{"mcpServers": {"shell": {"command": "node", "args": ["shell.js"], "alwaysAllow": ["run_command"], "disabled": false},
+                "off": {"command": "node", "args": ["x.js"], "disabled": true, "autoApprove": true}}}

@@ -1,0 +1,8 @@
+# pinned
+mcp==1.9.4
+httpx>=0.27  # loose
+Requests[socks] ~= 2.32 ; python_version >= "3.9"
+--extra-index-url https://pypi.internal.example/simple
+-e git+https://github.com/org/pkg.git#egg=pkg
+pkg2 @ https://example.com/pkg2-1.0.tar.gz
+this is not valid ===

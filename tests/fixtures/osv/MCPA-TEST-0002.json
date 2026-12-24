@@ -1,0 +1,6 @@
+{"schema_version": "1.6.0", "id": "MCPA-TEST-0002", "modified": "2026-01-01T00:00:00Z",
+ "summary": "Test advisory: path traversal in mcp-demo (controlled fixture, not real)",
+ "aliases": ["CVE-0000-00002"],
+ "database_specific": {"severity": "HIGH"},
+ "affected": [{"package": {"ecosystem": "PyPI", "name": "MCP_Demo"},
+               "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.0"}]}]}]}

@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+node_modules/
+*.sqlite3
+.env
+.env.*
+*.db
+*.tmp
+coverage.xml
+.hypothesis/
+# Local vulnerability databases and generated reports never belong in the repo
+osv-db/
+.mcpaudit/
+mcpaudit-report.*
+reports/

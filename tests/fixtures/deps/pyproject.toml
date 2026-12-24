@@ -1,0 +1,10 @@
+[project]
+name = "demo"
+dependencies = ["mcp==1.9.4", "pydantic>=2"]
+[project.optional-dependencies]
+cli = ["typer"]
+[dependency-groups]
+dev = ["pytest==8.0.0"]
+[tool.poetry.dependencies]
+python = "^3.12"
+Fancy_Lib = {git = "https://github.com/org/fancy.git"}

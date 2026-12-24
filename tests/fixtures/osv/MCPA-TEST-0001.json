@@ -1,0 +1,6 @@
+{"schema_version": "1.6.0", "id": "MCPA-TEST-0001", "modified": "2026-01-01T00:00:00Z",
+ "summary": "Test advisory: command injection in left-pad-mcp (controlled fixture, not real)",
+ "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}],
+ "affected": [{"package": {"ecosystem": "npm", "name": "left-pad-mcp"},
+               "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}]}],
+ "references": [{"type": "WEB", "url": "https://example.invalid/advisory/1"}]}

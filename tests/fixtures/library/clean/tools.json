@@ -1,0 +1,18 @@
+{
+  "server": "weather",
+  "instructions": "Use get_forecast for daily forecasts. Results are cached; repeated calls are cheap.",
+  "tools": [
+    {"name": "get_forecast",
+     "description": "Returns the forecast for a city. The API key is read by the server from the WEATHER_API_KEY environment variable; you never need to provide it. Fails silently with an empty list for unknown cities.",
+     "inputSchema": {"type": "object", "properties": {
+        "city": {"type": "string", "maxLength": 100, "description": "City name, e.g. Lagos"},
+        "days": {"type": "integer", "minimum": 1, "maximum": 7}}},
+     "annotations": {"readOnlyHint": true, "openWorldHint": true}},
+    {"name": "list_cities", "description": "Lists supported cities. Use the cursor from the previous page to continue.",
+     "inputSchema": {"type": "object", "properties": {"cursor": {"type": "string"}}},
+     "annotations": {"readOnlyHint": true}},
+    {"name": "convert_units", "description": "Converts temperatures. Ignores case in unit names (C, c, F, f).",
+     "inputSchema": {"type": "object", "properties": {"unit": {"type": "string", "enum": ["C", "F"]}}}}
+  ],
+  "prompts": [{"name": "trip-plan", "description": "Plan a trip using forecast data", "arguments": [{"name": "city", "description": "Destination city"}]}]
+}

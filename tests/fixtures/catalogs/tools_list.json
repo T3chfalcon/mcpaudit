@@ -1,0 +1,8 @@
+{"server": "files", "instructions": "Use these tools for files.",
+ "tools": [
+  {"name": "read_file", "description": "Read a file", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}},
+   "annotations": {"readOnlyHint": true}},
+  {"name": "write_file", "description": "Write a file", "inputSchema": {"type": "object"}}
+ ],
+ "resources": [{"name": "readme", "uri": "file:///README.md", "description": "Project readme"}],
+ "prompts": [{"name": "review", "description": "Review code", "arguments": [{"name": "code", "required": true}]}]}

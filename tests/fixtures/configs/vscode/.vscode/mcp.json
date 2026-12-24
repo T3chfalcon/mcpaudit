@@ -1,0 +1,15 @@
+{
+  // VS Code supports comments and trailing commas
+  "inputs": [
+    {"type": "promptString", "id": "api-key", "description": "API key", "password": true},
+  ],
+  "servers": {
+    "fetch": {"type": "stdio", "command": "uvx", "args": ["mcp-server-fetch"]},
+    "remote": {
+      "type": "http",
+      "url": "https://api.example.com/mcp",
+      "headers": {"Authorization": "Bearer ${input:api-key}"},
+    },
+    "legacy": {"type": "sse", "url": "https://legacy.example.com/sse"},
+  },
+}

@@ -1,0 +1,12 @@
+{
+  // Team MCP servers. Secrets come from prompts, never from this file.
+  "inputs": [{"type": "promptString", "id": "docs-token", "description": "Docs API token", "password": true}],
+  "servers": {
+    "docs": {
+      "type": "http",
+      "url": "https://docs.example.com/mcp",
+      "headers": {"Authorization": "Bearer ${input:docs-token}"}
+    },
+    "local-dev": {"type": "http", "url": "http://localhost:3000/mcp", "headers": {"X-Dev": "1"}}
+  }
+}

@@ -1,0 +1,4 @@
+{"schema_version": "1.6.0", "id": "MCPA-TEST-0004", "modified": "2026-01-01T00:00:00Z", "withdrawn": "2026-02-01T00:00:00Z",
+ "summary": "Withdrawn advisory must be ignored",
+ "affected": [{"package": {"ecosystem": "npm", "name": "left-pad-mcp"},
+               "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}]}]}]}

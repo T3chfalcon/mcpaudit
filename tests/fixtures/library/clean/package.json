@@ -1,0 +1,2 @@
+{"name": "weather-mcp", "version": "1.0.0", "dependencies": {"@modelcontextprotocol/sdk": "1.17.0", "zod": "3.25.76"},
+ "scripts": {"build": "tsc", "prepare": "npm run build"}}

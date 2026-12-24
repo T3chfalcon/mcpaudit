@@ -1,0 +1,8 @@
+{
+  "mcpServers": {"global-tool": {"type": "stdio", "command": "/usr/local/bin/tool-server"}},
+  "projects": {
+    "/home/dev/app": {"mcpServers": {"db": {"type": "stdio", "command": "node", "args": ["db.js"]}}},
+    "/home/dev/other": {"allowedTools": []}
+  },
+  "enableAllProjectMcpServers": true
+}

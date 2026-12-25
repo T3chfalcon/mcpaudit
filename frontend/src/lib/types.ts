@@ -190,3 +190,44 @@ export interface SettingsView {
   ai: { sdk_installed: boolean; api_key_env_set: boolean; note: string };
   version: string;
 }
+
+export interface FindingIndexEntry {
+  scan_id: string;
+  project_id: string;
+  finished_at: string;
+  finding_id: string;
+  rule_id: string;
+  category: string;
+  kind: Kind;
+  severity: Severity;
+  confidence: Confidence;
+  title: string;
+  affected_type: string;
+  affected_name: string;
+  file: string;
+  line: number | null;
+  suppressed: boolean;
+}
+
+export interface FindingIndexPage {
+  total: number;
+  limit: number;
+  offset: number;
+  scope: "latest" | "all" | "scan";
+  findings: FindingIndexEntry[];
+}
+
+export interface FindingFilters {
+  scope?: "latest" | "all";
+  severity?: string[];
+  kind?: string[];
+  confidence?: string[];
+  category?: string[];
+  rule_id?: string;
+  project_id?: string;
+  scan_id?: string;
+  include_suppressed?: boolean;
+  sort?: "severity" | "newest" | "rule";
+  limit?: number;
+  offset?: number;
+}

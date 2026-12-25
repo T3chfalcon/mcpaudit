@@ -1,7 +1,7 @@
 // Synthetic API responses for tests. Not real scan data.
 import { vi } from "vitest";
 
-import type { Finding, Overview, Rule, ScanResult, ScanSummary, SettingsView } from "../lib/types";
+import type { Finding, FindingIndexEntry, FindingIndexPage, Overview, Rule, ScanResult, ScanSummary, SettingsView } from "../lib/types";
 
 export const XSS = '<img src=x onerror="alert(1)">';
 
@@ -134,6 +134,31 @@ export function rule(over: Partial<Rule> = {}): Rule {
     version: 1,
     ...over,
   };
+}
+
+export function indexEntry(over: Partial<FindingIndexEntry> = {}): FindingIndexEntry {
+  return {
+    scan_id: "scan-1",
+    project_id: "demo",
+    finished_at: "2026-12-01T12:00:01Z",
+    finding_id: "MCPA-0000000000000001",
+    rule_id: "MCP-CFG-003",
+    category: "CFG",
+    kind: "finding",
+    severity: "high",
+    confidence: "high",
+    title: "Privilege escalation at server launch",
+    affected_type: "server",
+    affected_name: "s",
+    file: ".mcp.json",
+    line: 3,
+    suppressed: false,
+    ...over,
+  };
+}
+
+export function indexPage(findings: FindingIndexEntry[], over: Partial<FindingIndexPage> = {}): FindingIndexPage {
+  return { total: findings.length, limit: 50, offset: 0, scope: "latest", findings, ...over };
 }
 
 type Handler = (url: string, init: RequestInit) => unknown;

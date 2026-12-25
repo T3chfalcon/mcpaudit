@@ -1,35 +1,49 @@
-import { lazy, Suspense } from "react";
-import { HashRouter, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 
 import { Layout } from "./components/Layout";
-import { EmptyState, Loading, TextLink } from "./components/ui";
+import { EmptyState, TextLink } from "./components/ui";
+import { AssessmentPage } from "./pages/Assessment";
+import { AssessmentsPage } from "./pages/Assessments";
+import { ComparePage } from "./pages/Compare";
 import { FindingDetailPage } from "./pages/FindingDetail";
-import { HistoryPage } from "./pages/History";
-import { NewScanPage } from "./pages/NewScan";
-import { RuleDetailPage, RulesPage } from "./pages/Rules";
-import { ScanResultsPage } from "./pages/ScanResults";
+import { FindingsPage } from "./pages/Findings";
+import { NewAssessmentPage } from "./pages/NewAssessment";
+import { OverviewPage } from "./pages/Overview";
+import { ReportsPage } from "./pages/Reports";
+import { RulesPage } from "./pages/Rules";
 import { SettingsPage } from "./pages/Settings";
 
-// Charts (Recharts) are only needed on the overview: load that page on demand.
-const OverviewPage = lazy(() => import("./pages/Overview").then((m) => ({ default: m.OverviewPage })));
+// Paths from the first dashboard version keep working.
+function LegacyScan() {
+  const { scanId = "", findingId } = useParams();
+  const base = `/assessments/${encodeURIComponent(scanId)}`;
+  return <Navigate replace to={findingId ? `${base}/findings/${encodeURIComponent(findingId)}` : base} />;
+}
 
 export function AppRoutes() {
   return (
     <Layout>
       <Routes>
-        <Route path="/" element={<Suspense fallback={<Loading />}><OverviewPage /></Suspense>} />
-        <Route path="/scan" element={<NewScanPage />} />
-        <Route path="/scans/:scanId" element={<ScanResultsPage />} />
-        <Route path="/scans/:scanId/findings/:findingId" element={<FindingDetailPage />} />
-        <Route path="/history" element={<HistoryPage />} />
+        <Route path="/" element={<OverviewPage />} />
+        <Route path="/new" element={<NewAssessmentPage />} />
+        <Route path="/assessments" element={<AssessmentsPage />} />
+        <Route path="/assessments/:scanId" element={<AssessmentPage />} />
+        <Route path="/assessments/:scanId/findings/:findingId" element={<FindingDetailPage />} />
+        <Route path="/findings" element={<FindingsPage />} />
+        <Route path="/compare" element={<ComparePage />} />
+        <Route path="/reports" element={<ReportsPage />} />
         <Route path="/rules" element={<RulesPage />} />
-        <Route path="/rules/:ruleId" element={<RuleDetailPage />} />
+        <Route path="/rules/:ruleId" element={<RulesPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/scan" element={<Navigate replace to="/new" />} />
+        <Route path="/history" element={<Navigate replace to="/assessments" />} />
+        <Route path="/scans/:scanId" element={<LegacyScan />} />
+        <Route path="/scans/:scanId/findings/:findingId" element={<LegacyScan />} />
         <Route
           path="*"
           element={
-            <EmptyState title="Page not found">
-              <TextLink to="/">Back to the overview</TextLink>
+            <EmptyState title="Page not found" action={<TextLink to="/">Go to the overview</TextLink>}>
+              The address does not match any page in MCPAudit.
             </EmptyState>
           }
         />

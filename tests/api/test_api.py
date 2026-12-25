@@ -500,3 +500,68 @@ def test_json_report_of_api_scan_roundtrips(client: TestClient, scanned: str) ->
     text = client.get(f"/api/v1/scans/{scanned}/report", params={"format": "json"}).text
     assert load_json_report(text).scan_id == scanned
     assert json.loads(text)["project_id"] == "proj"
+
+
+# --- cross-assessment findings index (dashboard redesign) ---------------------------------
+def test_findings_index_latest_scope_and_filters(client: TestClient) -> None:
+    sus = files(*(p for p in (FIX / "suspicious").iterdir() if p.is_file()))
+    first = upload(client, sus, project_id="proj").json()["scan"]["scan_id"]
+    second = upload(client, sus, project_id="proj").json()["scan"]["scan_id"]
+    other = upload(
+        client, files(*(p for p in (FIX / "clean").iterdir() if p.is_file())), project_id="other"
+    ).json()["scan"]["scan_id"]
+
+    latest = client.get("/api/v1/findings").json()
+    assert latest["scope"] == "latest" and latest["total"] > 0
+    assert {f["scan_id"] for f in latest["findings"]} <= {second, other}  # one scan per project
+    assert first not in {f["scan_id"] for f in latest["findings"]}
+    ranks = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+    sev = [ranks[f["severity"]] for f in latest["findings"]]
+    assert sev == sorted(sev, reverse=True)
+    row = latest["findings"][0]
+    assert row["category"] == row["rule_id"].split("-")[1] and row["project_id"] == "proj"
+    proj = client.get("/api/v1/findings", params={"project_id": "proj"}).json()
+    assert {f["scan_id"] for f in proj["findings"]} == {second}
+
+    everything = client.get("/api/v1/findings", params={"scope": "all", "limit": 500}).json()
+    assert {f["scan_id"] for f in everything["findings"]} >= {first, second}
+    assert everything["total"] >= 2 * latest["total"] - 2
+
+    crit = client.get("/api/v1/findings", params={"severity": "critical"}).json()
+    assert crit["total"] >= 1 and all(f["severity"] == "critical" for f in crit["findings"])
+    cfg = client.get("/api/v1/findings", params={"category": ["CFG", "TOOL"]}).json()
+    assert cfg["total"] >= 1 and all(f["category"] in ("CFG", "TOOL") for f in cfg["findings"])
+    ind = client.get(
+        "/api/v1/findings", params={"kind": "indicator", "confidence": ["low", "medium", "high"]}
+    ).json()
+    assert all(f["kind"] == "indicator" for f in ind["findings"])
+    one = client.get("/api/v1/findings", params={"scan_id": first}).json()
+    assert one["scope"] == "scan" and {f["scan_id"] for f in one["findings"]} == {first}
+    page = client.get("/api/v1/findings", params={"limit": 2, "offset": 1}).json()
+    assert len(page["findings"]) == 2 and page["total"] == latest["total"]
+    by_rule = client.get("/api/v1/findings", params={"sort": "rule"}).json()["findings"]
+    assert [f["rule_id"] for f in by_rule] == sorted(f["rule_id"] for f in by_rule)
+
+
+def test_findings_index_rejects_bad_filters(client: TestClient) -> None:
+    for params in (
+        {"scope": "everything"},
+        {"kind": "bug"},
+        {"confidence": "certain"},
+        {"category": "CF G"},
+        {"rule_id": "MCP;DROP"},
+        {"sort": "random"},
+        {"limit": 0},
+    ):
+        assert client.get("/api/v1/findings", params=params).status_code == 422, params
+    assert client.get("/api/v1/findings", params={"scan_id": "../x"}).status_code == 404
+
+
+def test_findings_index_never_contains_secrets(client: TestClient) -> None:
+    token = gh_token("index")
+    body = json.dumps(
+        {"mcpServers": {"s": {"command": "sudo", "args": ["x"], "env": {"GITHUB_TOKEN": token}}}}
+    )
+    upload(client, [raw(".mcp.json", body)], project_id="p")
+    text = client.get("/api/v1/findings", params={"scope": "all"}).text
+    assert token not in text and "MCP-SEC-" in text

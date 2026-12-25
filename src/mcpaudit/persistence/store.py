@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Engine, create_engine, delete, event, func, select
+from sqlalchemy import Engine, create_engine, delete, event, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -121,6 +121,50 @@ class Overview(BaseModel):
     open_findings_latest: dict[str, int]  # severity -> count across each project's latest scan
     recent: list[ScanSummary]
     trend: list[TrendPoint]
+
+
+class FindingIndexEntry(BaseModel):
+    """One row of the cross-assessment findings index (redacted metadata only)."""
+
+    scan_id: str
+    project_id: str
+    finished_at: str
+    finding_id: str
+    rule_id: str
+    category: str
+    kind: str
+    severity: str
+    confidence: str
+    title: str
+    affected_type: str
+    affected_name: str
+    file: str
+    line: int | None
+    suppressed: bool
+
+
+class FindingQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    scope: Literal["latest", "all"] = "latest"
+    severity: list[str] = Field(default_factory=list)
+    kind: list[str] = Field(default_factory=list)
+    confidence: list[str] = Field(default_factory=list)
+    category: list[str] = Field(default_factory=list)  # validated by the API: [A-Z]{2,6}
+    rule_id: str | None = None
+    project_id: str | None = None
+    scan_id: str | None = None
+    include_suppressed: bool = False
+    sort: Literal["severity", "newest", "rule"] = "severity"
+    limit: int = Field(default=100, ge=1, le=500)
+    offset: int = Field(default=0, ge=0)
+
+
+class FindingIndexPage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    scope: str
+    findings: list[FindingIndexEntry]
 
 
 def _secure_file(path: Path) -> None:
@@ -282,6 +326,78 @@ class ScanStore:
             total = int(s.scalar(count_q) or 0)
             rows = s.scalars(query.order_by(*NEWEST_FIRST).limit(limit).offset(offset)).all()
             return [_summary(r) for r in rows], total
+
+    def find(self, q: FindingQuery) -> FindingIndexPage:
+        """Findings across stored scans: by default only each project's latest scan."""
+        with self.session() as s:
+            query = select(FindingRow, ScanRow.project_id, ScanRow.finished_at).join(
+                ScanRow, FindingRow.scan_id == ScanRow.scan_id
+            )
+            if q.scope == "latest" and q.scan_id is None:
+                ranked = select(
+                    ScanRow.scan_id,
+                    func.row_number()
+                    .over(partition_by=ScanRow.project_id, order_by=NEWEST_FIRST)
+                    .label("rank"),
+                ).subquery()
+                query = query.join(ranked, ranked.c.scan_id == ScanRow.scan_id).where(
+                    ranked.c.rank == 1
+                )
+            if q.severity:
+                query = query.where(FindingRow.severity.in_(q.severity))
+            if q.kind:
+                query = query.where(FindingRow.kind.in_(q.kind))
+            if q.confidence:
+                query = query.where(FindingRow.confidence.in_(q.confidence))
+            if q.category:
+                query = query.where(
+                    or_(*(FindingRow.rule_id.like(f"MCP-{c.upper()}-%") for c in q.category))
+                )
+            if q.rule_id:
+                query = query.where(FindingRow.rule_id == q.rule_id.upper())
+            if q.project_id is not None:
+                query = query.where(ScanRow.project_id == q.project_id)
+            if q.scan_id is not None:
+                query = query.where(ScanRow.scan_id == q.scan_id)
+            if not q.include_suppressed:
+                query = query.where(FindingRow.suppressed.is_(False))
+            total = int(s.scalar(select(func.count()).select_from(query.subquery())) or 0)
+            rank_desc = FindingRow.severity_rank.desc()
+            orders: dict[str, list[Any]] = {
+                "severity": [rank_desc, *NEWEST_FIRST, FindingRow.rule_id],
+                "newest": [*NEWEST_FIRST, rank_desc, FindingRow.rule_id],
+                "rule": [FindingRow.rule_id, rank_desc, *NEWEST_FIRST],
+            }
+            order = orders[q.sort]
+            rows = s.execute(
+                query.order_by(*order, FindingRow.pk).limit(q.limit).offset(q.offset)
+            ).all()
+            return FindingIndexPage(
+                total=total,
+                limit=q.limit,
+                offset=q.offset,
+                scope="scan" if q.scan_id else q.scope,
+                findings=[
+                    FindingIndexEntry(
+                        scan_id=f.scan_id,
+                        project_id=project,
+                        finished_at=finished,
+                        finding_id=f.finding_id,
+                        rule_id=f.rule_id,
+                        category=_category(f.rule_id),
+                        kind=f.kind,
+                        severity=f.severity,
+                        confidence=f.confidence,
+                        title=f.title,
+                        affected_type=f.affected_type,
+                        affected_name=f.affected_name,
+                        file=f.file,
+                        line=f.line,
+                        suppressed=f.suppressed,
+                    )
+                    for f, project, finished in rows
+                ],
+            )
 
     def latest_tool_hashes(
         self, project_id: str, before_scan: str | None = None
@@ -453,6 +569,12 @@ def _synchronous() -> str:
 
 def _iso(value: datetime) -> str:
     return value.astimezone(UTC).isoformat()
+
+
+def _category(rule_id: str) -> str:
+    """MCP-CFG-001 -> CFG."""
+    parts = rule_id.split("-")
+    return parts[1] if len(parts) >= 3 else ""
 
 
 def _summary(r: ScanRow) -> ScanSummary:

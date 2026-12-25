@@ -3,6 +3,9 @@
 from mcpaudit.persistence.store import (
     Comparison,
     ExplanationView,
+    FindingIndexEntry,
+    FindingIndexPage,
+    FindingQuery,
     Overview,
     ScanStore,
     ScanSummary,
@@ -13,6 +16,9 @@ from mcpaudit.persistence.store import (
 __all__ = [
     "Comparison",
     "ExplanationView",
+    "FindingIndexEntry",
+    "FindingIndexPage",
+    "FindingQuery",
     "Overview",
     "ScanStore",
     "ScanSummary",

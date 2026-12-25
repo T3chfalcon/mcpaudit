@@ -342,3 +342,33 @@ left the data home 0775. `core.fsutil.make_private_dirs` creates each missing
 component with 0700. MCPAudit's own data home (and directories inside it) is
 also tightened to 0700 if an earlier version created it more open. Directories
 outside it, or owned by another user, are never changed.
+
+## Dashboard redesign
+
+**D-65 Cross-assessment findings index endpoint.** `GET /api/v1/findings`
+reads the existing `findings` index table, joined with its scan, so the
+dashboard can list and filter results across assessments without loading
+every stored result. By default it shows only each project's latest
+assessment, using the same window function as the overview, so fixed issues
+in old scans do not inflate the list. Filters are validated (closed sets,
+category codes `[A-Za-z]{2,6}`) and the rows hold the same redacted metadata
+the index already stores. No other API contract changed.
+
+**D-66 Design system over per-page styling.** Colour, type scale and radii are
+CSS variables (`index.css`) mapped into Tailwind's theme, and pages use the
+shared components only. Severity always uses the same marker and colours.
+Counts use Inter's tabular figures, not monospace: the system monospace's
+dotted zero read as an 8 at small sizes in faint grey.
+
+**D-67 Dependencies.** Added `lucide-react` (icons) and
+`@fontsource-variable/inter` (the font, self-hosted so the CSP's
+`font-src 'self'` holds), both pinned exactly to releases more than two weeks
+old, with no install scripts. Removed `recharts`: the redesign shows
+distributions with exact numbers and a proportional bar instead of
+decorative charts. The bundle has no lazy chunk now; it is 380 kB
+(115 kB gzipped).
+
+**D-68 Scroll containers are positioned.** Tailwind's `sr-only` labels are
+`position: absolute`. Inside an unpositioned `overflow: auto` box they
+escaped the box and widened the page to 810 px on a 375 px phone. Table
+scroll boxes and panels are `position: relative`.

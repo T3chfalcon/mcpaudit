@@ -13,6 +13,8 @@ import type {
   StoreSettings,
   Explanation,
   Finding,
+  FindingFilters,
+  FindingIndexPage,
 } from "./types";
 
 const TOKEN_KEY = "mcpaudit.token";
@@ -93,9 +95,14 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   return (await (await request(path, init)).json()) as T;
 }
 
-function query(params: Record<string, string | number | undefined | null>): string {
+type QueryValue = string | number | boolean | undefined | null | string[];
+
+function query(params: Record<string, QueryValue>): string {
   const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
+  for (const [k, v] of Object.entries(params)) {
+    if (Array.isArray(v)) v.forEach((item) => q.append(k, item));
+    else if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
+  }
   const s = q.toString();
   return s ? `?${s}` : "";
 }
@@ -111,6 +118,7 @@ export const api = {
     json<{ finding: Finding; rule: Rule | null }>(
       `/scans/${encodeURIComponent(scanId)}/findings/${encodeURIComponent(findingId)}`,
     ),
+  findings: (f: FindingFilters = {}) => json<FindingIndexPage>(`/findings${query({ ...f })}`),
   deleteScan: (id: string) => request(`/scans/${encodeURIComponent(id)}`, { method: "DELETE" }),
   compare: (base: string, head: string) => json<Comparison>(`/compare${query({ base, head })}`),
   rules: () => json<Rule[]>("/rules"),

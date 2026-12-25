@@ -53,6 +53,7 @@ the API to untrusted networks; with a token, put it behind TLS.
 | GET | `/scans/{id}` | Full redacted result (report JSON schema) |
 | DELETE | `/scans/{id}` | 204 |
 | GET | `/scans/{id}/findings` | `?severity` (repeat) `&kind&rule_id&include_suppressed` |
+| GET | `/findings` | Findings across stored assessments (redacted index rows). `?scope=latest\|all` (default `latest`: each project's most recent scan), `severity`, `kind`, `confidence`, `category` (each repeatable), `rule_id`, `project_id`, `scan_id`, `include_suppressed` (default false), `sort=severity\|newest\|rule`, `limit` (1–500), `offset` → `{total, limit, offset, scope, findings}` |
 | GET | `/scans/{id}/findings/{finding_id}` | Finding plus its rule's metadata |
 | GET | `/scans/{id}/report` | `?format=json\|markdown\|html\|sarif` as a download. The HTML report carries its own CSP |
 | POST | `/scans/{id}/explain` | Optional AI explanation, JSON `{"finding_id": "MCPA-…" \| null}`. 403 unless enabled in settings; 503 without the `ai` extra; 429 if two are already running. See [AI.md](AI.md) |

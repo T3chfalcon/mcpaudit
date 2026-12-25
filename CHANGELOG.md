@@ -6,6 +6,26 @@ semantic versioning from its first release.
 
 ## [Unreleased]
 
+### Changed (dashboard redesign)
+- New design language and application shell: grouped navigation, server and
+  vulnerability-database status, mobile drawer, skip link, breadcrumbs, a
+  consistent severity language and light and dark themes (docs/UI_REDESIGN.md).
+- Overview rebuilt as an operational status page: open results, highest-severity
+  results, coverage gaps, tool-definition changes, database freshness and
+  14-day activity, all from stored data.
+- New pages: Findings (across assessments, filterable, filters kept in the
+  URL), History & comparison (input changes separated from result changes),
+  Reports.
+- Assessment detail shows exactly what was and was not inspected (coverage,
+  inputs, input issues, unsupported uploads, limitations). The finding page
+  has copyable evidence. The rules library is a catalogue with detail
+  alongside.
+- Destructive actions use an accessible confirmation dialog.
+- Routes renamed (`/new`, `/assessments`, `/compare`); old paths redirect.
+
+### Added
+- `GET /api/v1/findings`: read-only findings index across assessments.
+
 ### Added (Phase 8: security testing, regression testing, documentation)
 - Security-regression suite: Hypothesis fuzzing of configs, tool catalogs and
   arbitrary bytes across every rule and report format; log redaction; a

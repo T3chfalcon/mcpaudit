@@ -39,6 +39,8 @@ from mcpaudit.ingest.discovery import SourceFile, is_candidate
 from mcpaudit.persistence import (
     Comparison,
     ExplanationView,
+    FindingIndexPage,
+    FindingQuery,
     Overview,
     ScanStore,
     ScanSummary,
@@ -351,6 +353,49 @@ def create_app(  # noqa: PLR0915 - route definitions share one closure
             "offset": offset,
             "scans": [r.model_dump() for r in rows],
         }
+
+    @app.get("/api/v1/findings", response_model=FindingIndexPage)
+    async def find_findings(
+        scope: Annotated[str, Query(pattern="^(latest|all)$")] = "latest",
+        severity: Annotated[list[Severity] | None, Query()] = None,
+        kind: Annotated[list[str] | None, Query()] = None,
+        confidence: Annotated[list[str] | None, Query()] = None,
+        category: Annotated[list[str] | None, Query()] = None,
+        rule_id: Annotated[str | None, Query(max_length=16, pattern="^[A-Za-z0-9-]+$")] = None,
+        project_id: Annotated[str | None, Query(max_length=200)] = None,
+        scan_id: Annotated[str | None, Query(max_length=64)] = None,
+        include_suppressed: bool = False,
+        sort: Annotated[str, Query(pattern="^(severity|newest|rule)$")] = "severity",
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> FindingIndexPage:
+        """Findings across stored assessments (latest scan per project by default)."""
+        kinds = kind or []
+        confidences = confidence or []
+        categories = category or []
+        if len(kinds) > 3 or len(confidences) > 3 or len(categories) > 10:
+            raise HTTPException(422, "too many filter values")
+        if any(k not in ("finding", "indicator", "observation") for k in kinds):
+            raise HTTPException(422, "kind must be finding, indicator or observation")
+        if any(c not in ("high", "medium", "low") for c in confidences):
+            raise HTTPException(422, "confidence must be high, medium or low")
+        if any(not re.fullmatch(r"[A-Za-z]{2,6}", c) for c in categories):
+            raise HTTPException(422, "category must be a rule category code such as CFG")
+        query = FindingQuery(
+            scope=scope,
+            severity=[s.value for s in severity or []],
+            kind=kinds,
+            confidence=confidences,
+            category=categories,
+            rule_id=rule_id,
+            project_id=project_id,
+            scan_id=_scan_id_or_404(scan_id) if scan_id is not None else None,
+            include_suppressed=include_suppressed,
+            sort=sort,
+            limit=limit,
+            offset=offset,
+        )
+        return await run_in_threadpool(store.find, query)
 
     async def _load(scan_id: str) -> ScanResult:
         try:

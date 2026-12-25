@@ -53,6 +53,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
     "httpx2>=2.18.2",
+    "jsonschema>=4.26.0",
 ]
 
 [tool.ruff]

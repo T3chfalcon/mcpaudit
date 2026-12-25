@@ -1,0 +1,5 @@
+export function A({ html }: { html: string }) {
+  localStorage.setItem("mcpaudit.token", html);
+  document.body.innerHTML = html;
+  return <div><div dangerouslySetInnerHTML={{ __html: html }} /><a href="https://x" target="_blank">x</a></div>;
+}

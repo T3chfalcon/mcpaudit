@@ -12,8 +12,9 @@ never any secret characters.
 
 from __future__ import annotations
 
+import logging
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from mcpaudit.core.artifacts import (
     ArtifactSet,
@@ -22,6 +23,7 @@ from mcpaudit.core.artifacts import (
     ValueKind,
     classify_value,
 )
+from mcpaudit.core.textsafe import escape_untrusted
 
 MIN_SECRET_LENGTH = 4
 
@@ -69,24 +71,27 @@ SENSITIVE_KEY = re.compile(
 )
 
 # Patterns for the sweep. Each is prefix-anchored with a single character class
-# after it, which keeps matching linear (THREAT_MODEL T-04).
+# after it, which keeps matching linear (THREAT_MODEL T-04). Distinctive prefixes
+# have no left word boundary: redaction must also catch a token glued to other
+# text (e.g. "\x1b[31mghp_..."). Only the generic "sk-" keeps a boundary, so that
+# ordinary words such as "risk-assessment-framework" are not masked.
 _SWEEP_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(p)
     for p in (
-        r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}",
-        r"\bgithub_pat_[A-Za-z0-9_]{22,255}",
-        r"\bglpat-[A-Za-z0-9_\-]{20,255}",
-        r"\bxox[abprs]-[A-Za-z0-9\-]{10,255}",
-        r"\bsk-ant-[A-Za-z0-9_\-]{20,255}",
+        r"(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}",
+        r"github_pat_[A-Za-z0-9_]{22,255}",
+        r"glpat-[A-Za-z0-9_\-]{20,255}",
+        r"xox[abprs]-[A-Za-z0-9\-]{10,255}",
+        r"sk-ant-[A-Za-z0-9_\-]{20,255}",
         r"\bsk-(?:proj-)?[A-Za-z0-9_\-]{20,255}",
-        r"\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,255}",
-        r"\b(?:AKIA|ASIA)[A-Z2-7]{16}\b",
-        r"\bAIza[0-9A-Za-z_\-]{35}",
-        r"\bnpm_[A-Za-z0-9]{36}",
-        r"\bpypi-[A-Za-z0-9_\-]{50,255}",
-        r"\bhf_[A-Za-z0-9]{30,255}",
-        r"\bSG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}",
-        r"\beyJ[A-Za-z0-9_\-]{8,4096}\.eyJ[A-Za-z0-9_\-]{8,8192}\.[A-Za-z0-9_\-]{8,4096}",
+        r"[rs]k_(?:live|test)_[A-Za-z0-9]{16,255}",
+        r"(?:AKIA|ASIA)[A-Z2-7]{16}(?![A-Z2-7])",
+        r"AIza[0-9A-Za-z_\-]{35}",
+        r"npm_[A-Za-z0-9]{36}",
+        r"pypi-[A-Za-z0-9_\-]{50,255}",
+        r"hf_[A-Za-z0-9]{30,255}",
+        r"SG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}",
+        r"eyJ[A-Za-z0-9_\-]{8,4096}\.eyJ[A-Za-z0-9_\-]{8,8192}\.[A-Za-z0-9_\-]{8,4096}",
     )
 )
 _BEARER = re.compile(r"(?i)\b(bearer|basic)(\s{1,10})([A-Za-z0-9._~+/=\-]{8,4096})")
@@ -203,3 +208,31 @@ def collect_sensitive_literals(artifacts: ArtifactSet) -> set[str]:
                 if key is not None and is_sensitive_key(key):
                     add(value)
     return found
+
+
+def _clean_log_value(value: object) -> object:
+    if value is None or isinstance(value, bool | int | float):
+        return value  # keeps %d / %f formatting working
+    return escape_untrusted(sweep(str(value)), keep_newlines=False)
+
+
+class RedactingFilter(logging.Filter):
+    """Logging filter (NFR-SEC-03): masks known secret formats and escapes control
+    characters (so CR/LF in a request path cannot forge log lines). Installed on the
+    API server's log handlers; MCPAudit itself never logs evidence.
+
+    The message and each argument are cleaned in place, keeping the record's shape:
+    formatters such as uvicorn's access formatter unpack ``record.args`` themselves.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.msg = _clean_log_value(record.msg)
+        args = record.args
+        if isinstance(args, tuple):
+            record.args = tuple(_clean_log_value(a) for a in args)
+        elif isinstance(args, Mapping):
+            record.args = {k: _clean_log_value(v) for k, v in args.items()}
+        if record.exc_info and not record.exc_text:
+            text = logging.Formatter().formatException(record.exc_info)
+            record.exc_text = escape_untrusted(sweep(text), keep_newlines=True)
+        return True

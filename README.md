@@ -9,14 +9,13 @@ VS Code, Cursor, Windsurf, Codex, Cline), tool/resource/prompt metadata,
 security-relevant conditions with evidence, severity rationale and remediation.
 It never executes, installs or contacts anything it scans.
 
-> **Status: Phase 7 (reporting and optional AI).** Engine, 54 detection rules,
+> **Status: v0.1 feature-complete, unreleased.** Engine, 54 detection rules,
 > JSON/Markdown/HTML/SARIF reports, the `mcpaudit` CLI, SQLite scan history
 > with comparison and rug-pull detection, a hardened local HTTP API, a web
-> dashboard and optional, off-by-default AI explanations are implemented and
-> tested. Not yet built: live metadata mode, Docker packaging and the full
-> release documentation (Phase 8). Cursor, Windsurf and Codex config formats are supported but
-> **not verified** against current vendor documentation (see
-> [docs/RESEARCH.md](docs/RESEARCH.md) §6).
+> dashboard, optional off-by-default AI explanations and a Docker image are
+> implemented and tested. Live metadata mode is not built. Cursor, Windsurf
+> and Codex config formats are supported but **not verified** against current
+> vendor documentation (see [docs/RESEARCH.md](docs/RESEARCH.md) §6).
 
 ## Install
 
@@ -28,16 +27,17 @@ uv tool install .        # or: pipx install .   or: pip install . (in a virtuale
 mcpaudit version
 ```
 
-Development:
+Or use Docker (the scanner needs no network):
 
 ```bash
-uv sync --locked
-uv run pytest -m "not timing"   # main suite
-uv run pytest -m timing         # ReDoS / performance budgets (run without coverage)
-(cd frontend && npm ci --ignore-scripts && npm test && npm run build)
+docker build -t mcpaudit .
+docker run --rm --network none -v "$PWD:/scan:ro" mcpaudit scan /scan
 ```
 
-Linux and macOS are supported. Docker packaging is planned for Phase 8.
+Linux and macOS are supported. Details, including the extras, the dashboard
+build and running the API in a container, are in
+[docs/INSTALLATION.md](docs/INSTALLATION.md). For development and the test
+suites, see [docs/TESTING.md](docs/TESTING.md).
 
 ## Quick start
 
@@ -79,6 +79,7 @@ usage error, `3` scan could not be completed (including "nothing scannable"),
 
 | Document | Contents |
 |---|---|
+| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Linux, macOS and Docker installation |
 | [docs/CLI.md](docs/CLI.md) | Commands, options, exit codes, examples, data locations |
 | [docs/API.md](docs/API.md) | HTTP API: security model, configuration, endpoints |
 | [docs/DASHBOARD.md](docs/DASHBOARD.md) | Web dashboard: build, pages, security |
@@ -89,5 +90,8 @@ usage error, `3` scan could not be completed (including "nothing scannable"),
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | What MCPAudit detects (and doesn't), and threats to MCPAudit itself |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | MCP protocol facts (2026-07-28), client formats and their verification status |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Engineering decisions |
+| [docs/TESTING.md](docs/TESTING.md) | Test suites, security guarantees, static checks, fixtures |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Phase-by-phase development progress |
 | [CHANGELOG.md](CHANGELOG.md) | Changes |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Ground rules and workflow for contributors |
+| [SECURITY.md](SECURITY.md) | Reporting vulnerabilities, scope |

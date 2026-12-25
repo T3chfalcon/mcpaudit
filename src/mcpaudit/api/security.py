@@ -104,6 +104,15 @@ class BodyLimitMiddleware:
                 await _send_json(send, 413, b'{"detail":"request body too large"}')
 
 
+def needs_token(path: str) -> bool:
+    """The token protects the API. The dashboard's static files hold no data and must load
+    without it so the page can ask for the token. Matching is deliberately broad (any case,
+    leading slashes collapsed) so no spelling of an API path escapes the check."""
+    if path in PUBLIC_PATHS:
+        return False
+    return path.lstrip("/").lower().startswith("api")
+
+
 class GuardMiddleware:
     """Authentication, CSRF/Origin checks and security headers."""
 
@@ -126,7 +135,7 @@ class GuardMiddleware:
             if origin is not None and not self._origin_ok(origin):
                 await _send_json(send, 403, b'{"detail":"cross-origin request refused"}')
                 return
-        if self.token is not None and path not in PUBLIC_PATHS:
+        if self.token is not None and needs_token(path):
             auth = _header(scope, b"authorization") or b""
             scheme, _, supplied = auth.partition(b" ")
             if scheme.lower() != b"bearer" or not hmac.compare_digest(supplied.strip(), self.token):

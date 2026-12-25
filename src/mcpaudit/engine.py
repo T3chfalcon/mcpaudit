@@ -200,7 +200,7 @@ class Engine:
             mode=request.mode,
             rules_executed=[r.meta.id for r in rule_classes],
             checks=sorted(checks, key=lambda c: (c.rule_id, c.target)),
-            diagnostics=sorted(diagnostics, key=lambda d: (d.file or "", d.code, d.message)),
+            diagnostics=_sanitise_diagnostics(diagnostics, known_secrets),
             findings=findings,
             summary=summarise(findings),
             inventory=_inventory(artifacts, discovery.examined, parsed, unrecognised),
@@ -362,6 +362,21 @@ class Engine:
             snapshot_at=snapshot,
             stale=is_stale(snapshot, self.clock.now()),
         )
+
+
+def _sanitise_diagnostics(diagnostics: Sequence[Diagnostic], secrets: set[str]) -> list[Diagnostic]:
+    """Diagnostics may quote paths or JSON pointers built from scanned keys: escape and
+    redact every field so they can neither leak secrets nor inject control sequences."""
+    redactor = Redactor(secrets)
+    cleaned = {
+        (d.code, d.file, d.message): Diagnostic(
+            code=d.code,
+            file=safe_snippet(redactor.redact(d.file), 500) if d.file is not None else None,
+            message=safe_snippet(redactor.redact(d.message), MAX_FIELD_CHARS),
+        )
+        for d in diagnostics
+    }
+    return sorted(cleaned.values(), key=lambda d: (d.file or "", d.code, d.message))
 
 
 def _inventory(

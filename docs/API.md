@@ -14,7 +14,7 @@ mcpaudit serve                   # http://127.0.0.1:8765/api/v1
 | Control | Behaviour |
 |---|---|
 | Bind address | `127.0.0.1` by default. `mcpaudit serve --host` with a non-loopback address **refuses to start** unless `MCPAUDIT_API_TOKEN` is set (24+ characters) |
-| Authentication | With a token configured, every endpoint except `GET /api/v1/health` needs `Authorization: Bearer <token>` (constant-time comparison) |
+| Authentication | With a token configured, every `/api/` endpoint except `GET /api/v1/health` needs `Authorization: Bearer <token>` (constant-time comparison). The dashboard's static files (no data) load without it so the page can ask for the token |
 | DNS rebinding | Requests whose `Host` header is not `127.0.0.1`, `localhost`, `[::1]` or a host listed in `MCPAUDIT_ALLOWED_HOSTS` get 400 |
 | CSRF | `POST`/`PUT`/`DELETE` need the header `X-MCPAudit-Request: 1`. A custom header forces a CORS preflight, and the API never grants CORS. An `Origin` header, if sent, must name an allowed host |
 | Uploads | At most 20 files of 5 MiB each. The body size is enforced while streaming. Only `.json`, `.jsonc`, `.toml` and `requirements*.txt` are scanned; anything else is reported back as unsupported. File names are reduced to a sanitised base name, and nothing is written to disk |

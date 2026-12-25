@@ -1,0 +1,123 @@
+# Project-specific Semgrep rules (THREAT_MODEL T-01, T-02, T-06, T-07, D-43).
+# Run from the repository root (path filters are anchored globs):
+#   uvx semgrep scan --config .semgrep.yml --error --metrics=off .
+# scripts/check_semgrep_probe.sh proves every rule fires on tests/security/semgrep_probe/.
+rules:
+  - id: mcpaudit-no-process-execution
+    languages: [python]
+    severity: ERROR
+    message: MCPAudit must never execute processes (THREAT_MODEL T-01).
+    paths:
+      include: ["/src/**"]
+    pattern-either:
+      - pattern: subprocess.$F(...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: asyncio.create_subprocess_exec(...)
+      - pattern: asyncio.create_subprocess_shell(...)
+      - pattern: pty.spawn(...)
+    metadata: {cwe: "CWE-78"}
+
+  - id: mcpaudit-no-os-exec-family
+    languages: [python]
+    severity: ERROR
+    message: os.exec*/os.spawn*/os.fork are banned in MCPAudit (THREAT_MODEL T-01).
+    paths:
+      include: ["/src/**"]
+    patterns:
+      - pattern: os.$F(...)
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(exec\w*|spawn\w*|posix_spawn\w*|fork|forkpty|system|popen)$
+
+  - id: mcpaudit-no-dynamic-code
+    languages: [python]
+    severity: ERROR
+    message: No eval/exec/compile of data (THREAT_MODEL T-01).
+    paths:
+      include: ["/src/**"]
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: compile(...)
+      - pattern: __import__(...)
+
+  - id: mcpaudit-no-unsafe-deserialisation
+    languages: [python]
+    severity: ERROR
+    message: Unsafe deserialisation is banned (THREAT_MODEL T-02); use json/tomllib or yaml.safe_load.
+    paths:
+      include: ["/src/**"]
+    pattern-either:
+      - pattern: pickle.$F(...)
+      - pattern: marshal.$F(...)
+      - pattern: shelve.open(...)
+      - pattern: yaml.load(...)
+      - pattern: yaml.unsafe_load(...)
+      - pattern: yaml.full_load(...)
+
+  - id: mcpaudit-no-shell-true
+    languages: [python]
+    severity: ERROR
+    message: shell=True is never acceptable in MCPAudit.
+    paths:
+      include: ["/src/**"]
+    pattern: $F(..., shell=True, ...)
+
+  - id: mcpaudit-tls-verification-disabled
+    languages: [python]
+    severity: ERROR
+    message: Do not disable TLS verification.
+    paths:
+      include: ["/src/**"]
+    pattern-either:
+      - pattern: ssl._create_unverified_context(...)
+      - pattern: $F(..., verify=False, ...)
+      - pattern: $CTX.check_hostname = False
+
+  - id: mcpaudit-pydantic-hide-input
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Pydantic models holding scanned or user data must set hide_input_in_errors=True so
+      validation errors cannot echo secrets (THREAT_MODEL T-06).
+    paths:
+      include: ["/src/mcpaudit/core/**", "/src/mcpaudit/api/**"]
+    patterns:
+      - pattern: |
+          model_config = ConfigDict(...)
+      - pattern-not: |
+          model_config = ConfigDict(..., hide_input_in_errors=True, ...)
+
+  - id: mcpaudit-no-raw-html-in-react
+    languages: [typescript]
+    severity: ERROR
+    message: Scanned text must render as text; dangerouslySetInnerHTML is banned (THREAT_MODEL T-07).
+    paths:
+      include: ["/frontend/src/**"]
+    pattern-either:
+      - pattern: <$EL dangerouslySetInnerHTML={...} />
+      - pattern: <$EL dangerouslySetInnerHTML={...}>...</$EL>
+      - pattern: $X.innerHTML = $Y
+      - pattern: $X.outerHTML = $Y
+      - pattern: document.write(...)
+      - pattern: eval(...)
+      - pattern: new Function(...)
+
+  - id: mcpaudit-no-token-in-localstorage
+    languages: [typescript]
+    severity: ERROR
+    message: API tokens live in sessionStorage only (DECISIONS D-43).
+    paths:
+      include: ["/frontend/src/**"]
+    pattern: localStorage.setItem(...)
+
+  - id: mcpaudit-blank-target-needs-noopener
+    languages: [typescript]
+    severity: ERROR
+    message: target="_blank" links must set rel="noopener noreferrer".
+    paths:
+      include: ["/frontend/src/**"]
+    patterns:
+      - pattern: <a ... target="_blank" ...>...</a>
+      - pattern-not: <a ... rel="noopener noreferrer" ...>...</a>

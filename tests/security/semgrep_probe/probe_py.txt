@@ -1,0 +1,13 @@
+import os, pickle, subprocess, ssl, yaml
+from pydantic import BaseModel, ConfigDict
+subprocess.run(["x"])
+os.system("x")
+os.execv("a", [])
+eval("1")
+pickle.loads(b"")
+yaml.load("a")
+requests_get("u", verify=False)
+ssl._create_unverified_context()
+run("x", shell=True)
+class M(BaseModel):
+    model_config = ConfigDict(frozen=True)

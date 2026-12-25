@@ -259,3 +259,65 @@ never reads them into its own state; the API reports only whether
 suppressions become `suppressions` of kind `external`, and skipped or errored
 checks become `toolExecutionNotifications`. `level` follows severity;
 `security-severity` is 9.5/8.0/5.5/3.0/0.1.
+
+## Phase 8: hardening and release
+
+**D-53 Token patterns are prefix-anchored, not word-bounded.** Fuzzing found
+that a leading `\b` lets a token through when it is glued to other text
+(`prodghp_…`, or after an ANSI sequence such as `\x1b[31mghp_…`). The sweep
+patterns now anchor on the vendor prefix alone. The one exception is the
+generic `sk-` prefix, which keeps its word boundary because it would otherwise
+match inside ordinary hyphenated words. A test keeps long hyphenated prose
+readable.
+
+**D-54 Diagnostics are sanitised like evidence.** Parser and adapter
+diagnostics can quote keys and JSON pointers from the scanned file. The
+engine now runs every diagnostic message and file label through the
+document's `Redactor` and `safe_snippet` (control characters escaped, length
+capped) and removes duplicates before they reach the result.
+
+**D-55 Log redaction at the handler.** `mcpaudit serve` passes uvicorn a
+logging config in which every handler has `RedactingFilter`. The filter
+formats the record, sweeps known token shapes and escapes control characters,
+including CR/LF, so query strings cannot leak tokens or forge log lines.
+MCPAudit itself logs nothing from scanned files.
+
+**D-56 Published JSON report schema.** `report.schema.json` (Draft 2020-12) is
+generated from the Pydantic result model and shipped in the package. It
+requires `checks`, `limitations` and `summary`, so a consumer can reject a
+report that hides coverage information (T-13). A drift test and a CI step
+keep it current.
+
+**D-57 Semgrep with proven rules.** Project rules in `.semgrep.yml` duplicate
+the AST ban test at a second layer and add frontend rules (no raw HTML, no
+`localStorage` token, `noopener` on new-tab links). Semgrep's `paths.include`
+entries are anchored globs that only match when Semgrep runs from the
+repository root on `.`. With the earlier form the rules matched nothing and
+the scan passed vacuously. `scripts/check_semgrep_probe.sh` therefore runs
+the rules on a probe tree and fails unless every rule fires.
+
+**D-58 Container image.** A three-stage build: Node builds the dashboard, uv
+builds the wheel and exports the locked dependency set, and the runtime
+installs both with `pip --require-hashes`. It runs as a non-root user (UID
+10001) with `/data` as its volume and `serve --host 0.0.0.0` as the default
+command. That bind needs `MCPAUDIT_API_TOKEN`, so the image fails closed
+without one. The AI extra is opt-in (`--build-arg EXTRAS=server,ai`). Base
+images are pinned by tag and Dependabot proposes updates. Digest pinning is
+left to the deployer's mirror (recorded as a residual risk).
+
+**D-59 CI actions pinned by commit SHA.** Every third-party action is pinned to
+a full commit SHA, with the release tag in a comment. Dependabot covers uv,
+npm, GitHub Actions and Docker.
+
+**D-60 The token protects `/api/`, not the dashboard's static files.** The
+container smoke test showed that with a token set, `/` returned 401, so the
+dashboard could never load to ask for the token. Static files are public build
+output with no scan data. Every path whose first segment is `api` needs the
+token, matched case-insensitively and with leading slashes collapsed
+(`needs_token`). `GET /api/v1/health` is the only exception.
+
+**D-61 The log filter keeps the record's shape.** The first version replaced
+`record.args` with `None`, which broke uvicorn's access formatter (it unpacks
+the arguments) on every request. The filter now cleans the message and each
+argument in place, leaves numbers as numbers, and sweeps formatted tracebacks.
+A test drives uvicorn's real `AccessFormatter`.

@@ -1,0 +1,745 @@
+{
+  "$defs": {
+    "AffectedComponent": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/AffectedType"
+        }
+      },
+      "required": [
+        "type",
+        "name"
+      ],
+      "title": "AffectedComponent",
+      "type": "object"
+    },
+    "AffectedType": {
+      "enum": [
+        "server",
+        "tool",
+        "resource",
+        "prompt",
+        "package",
+        "file",
+        "oauth",
+        "client"
+      ],
+      "title": "AffectedType",
+      "type": "string"
+    },
+    "CheckResult": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule_id",
+        "target",
+        "status"
+      ],
+      "title": "CheckResult",
+      "type": "object"
+    },
+    "CheckStatus": {
+      "enum": [
+        "passed",
+        "failed",
+        "skipped",
+        "not_applicable",
+        "error"
+      ],
+      "title": "CheckStatus",
+      "type": "string"
+    },
+    "Confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
+    "Diagnostic": {
+      "additionalProperties": false,
+      "description": "A problem with the input or the scan itself. Never echoes file content.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "Diagnostic",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Context",
+          "type": "object"
+        },
+        "matched": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matched"
+        },
+        "snippet": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snippet"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "affected": {
+          "$ref": "#/$defs/AffectedComponent"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "cwe": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cwe",
+          "type": "array"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "detected_at": {
+          "format": "date-time",
+          "title": "Detected At",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "impact": {
+          "title": "Impact",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "location": {
+          "$ref": "#/$defs/SourceLocation"
+        },
+        "references": {
+          "items": {
+            "type": "string"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "remediation": {
+          "title": "Remediation",
+          "type": "string"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "severity_rationale": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Severity Rationale",
+          "type": "array"
+        },
+        "suppressed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SuppressionInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "rule_id",
+        "title",
+        "description",
+        "kind",
+        "severity",
+        "severity_rationale",
+        "confidence",
+        "evidence",
+        "location",
+        "affected",
+        "impact",
+        "remediation",
+        "references",
+        "cwe",
+        "detected_at"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "Inventory": {
+      "additionalProperties": false,
+      "description": "What was recognised, so a clean result still shows what was examined.",
+      "properties": {
+        "dependency_manifests": {
+          "title": "Dependency Manifests",
+          "type": "integer"
+        },
+        "files_examined": {
+          "title": "Files Examined",
+          "type": "integer"
+        },
+        "files_parsed": {
+          "title": "Files Parsed",
+          "type": "integer"
+        },
+        "oauth_documents": {
+          "title": "Oauth Documents",
+          "type": "integer"
+        },
+        "servers": {
+          "items": {
+            "$ref": "#/$defs/InventoryServer"
+          },
+          "title": "Servers",
+          "type": "array"
+        },
+        "tool_catalogs": {
+          "title": "Tool Catalogs",
+          "type": "integer"
+        },
+        "tool_fingerprints": {
+          "items": {
+            "$ref": "#/$defs/ToolFingerprint"
+          },
+          "title": "Tool Fingerprints",
+          "type": "array"
+        },
+        "tools": {
+          "title": "Tools",
+          "type": "integer"
+        },
+        "unrecognised_count": {
+          "default": 0,
+          "title": "Unrecognised Count",
+          "type": "integer"
+        },
+        "unrecognised_files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unrecognised Files",
+          "type": "array"
+        }
+      },
+      "required": [
+        "files_examined",
+        "files_parsed",
+        "servers",
+        "tool_catalogs",
+        "tools",
+        "dependency_manifests",
+        "oauth_documents"
+      ],
+      "title": "Inventory",
+      "type": "object"
+    },
+    "InventoryServer": {
+      "additionalProperties": false,
+      "properties": {
+        "client_format": {
+          "title": "Client Format",
+          "type": "string"
+        },
+        "location": {
+          "$ref": "#/$defs/SourceLocation"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "transport": {
+          "$ref": "#/$defs/Transport"
+        }
+      },
+      "required": [
+        "name",
+        "transport",
+        "client_format",
+        "location"
+      ],
+      "title": "InventoryServer",
+      "type": "object"
+    },
+    "Kind": {
+      "description": "Result classification (REQUIREMENTS.md section 2).",
+      "enum": [
+        "finding",
+        "indicator",
+        "observation"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "RiskSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "counts": {
+          "$ref": "#/$defs/SeverityCounts"
+        },
+        "counts_by_kind": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Counts By Kind",
+          "type": "object"
+        },
+        "points": {
+          "title": "Points",
+          "type": "number"
+        },
+        "risk_rating": {
+          "title": "Risk Rating",
+          "type": "string"
+        },
+        "risk_score": {
+          "title": "Risk Score",
+          "type": "integer"
+        },
+        "scoring_version": {
+          "title": "Scoring Version",
+          "type": "string"
+        },
+        "suppressed": {
+          "title": "Suppressed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scoring_version",
+        "counts",
+        "counts_by_kind",
+        "suppressed",
+        "points",
+        "risk_score",
+        "risk_rating"
+      ],
+      "title": "RiskSummary",
+      "type": "object"
+    },
+    "ScanMode": {
+      "enum": [
+        "static",
+        "live",
+        "advanced"
+      ],
+      "title": "ScanMode",
+      "type": "string"
+    },
+    "Severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "SeverityCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "critical": {
+          "default": 0,
+          "title": "Critical",
+          "type": "integer"
+        },
+        "high": {
+          "default": 0,
+          "title": "High",
+          "type": "integer"
+        },
+        "info": {
+          "default": 0,
+          "title": "Info",
+          "type": "integer"
+        },
+        "low": {
+          "default": 0,
+          "title": "Low",
+          "type": "integer"
+        },
+        "medium": {
+          "default": 0,
+          "title": "Medium",
+          "type": "integer"
+        }
+      },
+      "title": "SeverityCounts",
+      "type": "object"
+    },
+    "SourceLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "file": {
+          "description": "Path relative to the scan root, or 'live:<host>/<method>'",
+          "title": "File",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "pointer": {
+          "default": "",
+          "description": "RFC 6901 JSON Pointer into the document",
+          "title": "Pointer",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "title": "SourceLocation",
+      "type": "object"
+    },
+    "SuppressionInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "expires": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires"
+        },
+        "justification": {
+          "title": "Justification",
+          "type": "string"
+        }
+      },
+      "required": [
+        "justification"
+      ],
+      "title": "SuppressionInfo",
+      "type": "object"
+    },
+    "ToolFingerprint": {
+      "additionalProperties": false,
+      "description": "Hash of a tool's model-visible definition (for change detection, MCP-TOOL-010).",
+      "properties": {
+        "server": {
+          "title": "Server",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        }
+      },
+      "required": [
+        "server",
+        "tool",
+        "sha256"
+      ],
+      "title": "ToolFingerprint",
+      "type": "object"
+    },
+    "Transport": {
+      "enum": [
+        "stdio",
+        "streamable_http",
+        "sse",
+        "unknown"
+      ],
+      "title": "Transport",
+      "type": "string"
+    },
+    "VulnDbStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "snapshot_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot At"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "stale": {
+          "default": false,
+          "title": "Stale",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "available"
+      ],
+      "title": "VulnDbStatus",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "MCPAudit scan result, report schema version 1.0.0. Evidence is redacted; secrets never appear in reports.",
+  "properties": {
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/CheckResult"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "compared_with": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Compared With"
+    },
+    "diagnostics": {
+      "items": {
+        "$ref": "#/$defs/Diagnostic"
+      },
+      "title": "Diagnostics",
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "finished_at": {
+      "format": "date-time",
+      "title": "Finished At",
+      "type": "string"
+    },
+    "inventory": {
+      "$ref": "#/$defs/Inventory"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "mode": {
+      "$ref": "#/$defs/ScanMode"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "rules_executed": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rules Executed",
+      "type": "array"
+    },
+    "ruleset_version": {
+      "title": "Ruleset Version",
+      "type": "string"
+    },
+    "scan_id": {
+      "title": "Scan Id",
+      "type": "string"
+    },
+    "scanner_version": {
+      "title": "Scanner Version",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "summary": {
+      "$ref": "#/$defs/RiskSummary"
+    },
+    "vulndb": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VulnDbStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "scan_id",
+    "project_id",
+    "started_at",
+    "finished_at",
+    "scanner_version",
+    "ruleset_version",
+    "mode",
+    "rules_executed",
+    "checks",
+    "diagnostics",
+    "findings",
+    "summary",
+    "inventory",
+    "limitations"
+  ],
+  "title": "MCPAudit JSON report",
+  "type": "object"
+}

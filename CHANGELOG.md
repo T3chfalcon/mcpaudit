@@ -6,6 +6,29 @@ semantic versioning from its first release.
 
 ## [Unreleased]
 
+### Added (Phase 8: security testing, regression testing, documentation)
+- Security-regression suite: Hypothesis fuzzing of configs, tool catalogs and
+  arbitrary bytes across every rule and report format; log redaction; a
+  baseline planted in the scanned tree; JSON schema validation.
+- Published JSON report schema (`mcpaudit/reporting/schema/report.schema.json`)
+  with a drift check.
+- Redacting log filter on every handler of `mcpaudit serve`.
+- Semgrep project rules (`.semgrep.yml`) plus a probe check proving each rule
+  fires.
+- Dockerfile (multi-stage, hash-locked install, non-root, token required to
+  serve) and `.dockerignore`.
+- CI jobs: Semgrep, minimal install without extras, Docker build and smoke
+  test, report schema drift; actions pinned by commit SHA; Dependabot.
+- INSTALLATION, TESTING, CONTRIBUTING and SECURITY documentation.
+
+### Fixed
+- Secret tokens glued to preceding text or escape sequences were not masked by
+  the final sweep (found by fuzzing).
+- Input diagnostics could repeat secrets or control characters from scanned
+  keys; they are now redacted and escaped.
+- With `MCPAUDIT_API_TOKEN` set, the dashboard page itself required the token
+  and could not load to ask for it. The token now guards `/api/` only.
+
 ### Added (Phase 7: reporting and optional AI)
 - SARIF 2.1.0 report format (CLI `--format sarif`, API `?format=sarif`,
   dashboard export): stable fingerprints, suppressions, skipped/errored checks

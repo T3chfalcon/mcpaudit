@@ -11,10 +11,11 @@ from mcpaudit.api.config import ApiConfig
 from mcpaudit.persistence import ScanStore
 
 
-def client_for(tmp_path: Path, ui_dir: Path | None) -> TestClient:
+def client_for(tmp_path: Path, ui_dir: Path | None, token: str | None = None) -> TestClient:
     config = ApiConfig(
         db_path=tmp_path / "x.db",
         osv_dir=tmp_path / "osv",
+        token=token,
         allowed_hosts=("127.0.0.1", "localhost", "testserver"),
         ui_dir=ui_dir,
     )
@@ -49,6 +50,34 @@ def test_dashboard_served_with_ui_csp(tmp_path: Path) -> None:
         assert js.headers["x-content-type-options"] == "nosniff"
         api = c.get("/api/v1/health")
         assert api.headers["content-security-policy"].startswith("default-src 'none'")
+
+
+def test_with_a_token_the_dashboard_loads_but_the_api_stays_locked(tmp_path: Path) -> None:
+    # Regression (Phase 8 container smoke test): the page must load so it can ask for the token.
+    token = "t" * 32
+    with client_for(tmp_path, built_ui(tmp_path), token=token) as c:
+        assert c.get("/").status_code == 200
+        assert c.get("/assets/app.js").status_code == 200
+        assert c.get("/api/v1/health").status_code == 200
+        for path in (
+            "/api/v1/rules",
+            "/api/v1/openapi.json",
+            "/API/v1/rules",
+            "/api",
+            "/api/v1/nonexistent",
+        ):
+            assert c.get(path).status_code == 401, path
+        ok = c.get("/api/v1/rules", headers={"Authorization": f"Bearer {token}"})
+        assert ok.status_code == 200
+
+
+def test_token_check_covers_every_spelling_of_an_api_path() -> None:
+    from mcpaudit.api.security import needs_token
+
+    for path in ("/api/v1/rules", "//api/v1/rules", "///API/v1/x", "/Api", "/api/v1/openapi.json"):
+        assert needs_token(path), path
+    for path in ("/", "/index.html", "/assets/app.js", "/api/v1/health"):
+        assert not needs_token(path), path
 
 
 def test_dashboard_static_files_are_confined(tmp_path: Path) -> None:

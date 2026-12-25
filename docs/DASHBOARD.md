@@ -29,10 +29,10 @@ Development with hot reload: run `mcpaudit serve`, then `npm run dev` in
 | Overview | Stored scans, projects, open results in each project's latest scan, results across all scans, severity chart, risk-score trend, latest scan per project, recent scans |
 | New scan | Upload configuration files (with project ID, categories, client format, gate threshold); server-side directory scan when the operator configured scan roots, otherwise the equivalent CLI command; a panel explaining what the scan does and does not do |
 | Scan results | Risk rating, findings / indicators / observations, check statuses (passed, with findings, skipped, could not be performed, not applicable) and the reasons for skipped checks, vulnerability-data status, filterable results, recognised servers, input problems, unrecognised files, limitations, export (HTML, Markdown, JSON), delete |
-| Finding details | Explanation, affected component, location and JSON pointer, evidence (masked), severity rationale, impact, remediation, the rule's detection logic and limitations, references |
+| Finding details | Explanation, affected component, location and JSON pointer, evidence (masked), severity rationale, impact, remediation, the rule's detection logic and limitations, references; optional "Explain with AI" panel when enabled, labelled advisory |
 | Scan history | Paginated list with project filter; select two scans to compare (new / resolved / unchanged); export; delete |
 | Rule library | All rules with category filter and search; rule page with detection logic, limitations, severity modifiers, references |
-| Settings | Retention (days or keep forever) and purge; vulnerability-database status; operator-set scanner limits and scan roots; AI explanations, which are **not available in this version** |
+| Settings | Retention (days or keep forever) and purge; vulnerability-database status; operator-set scanner limits and scan roots; optional AI explanations (off by default; evidence opt-in; model and effort; SDK and credential status) |
 
 ## Security
 

@@ -2,6 +2,7 @@
 
 from mcpaudit.persistence.store import (
     Comparison,
+    ExplanationView,
     Overview,
     ScanStore,
     ScanSummary,
@@ -9,4 +10,12 @@ from mcpaudit.persistence.store import (
     StoreSettings,
 )
 
-__all__ = ["Comparison", "Overview", "ScanStore", "ScanSummary", "StoreError", "StoreSettings"]
+__all__ = [
+    "Comparison",
+    "ExplanationView",
+    "Overview",
+    "ScanStore",
+    "ScanSummary",
+    "StoreError",
+    "StoreSettings",
+]

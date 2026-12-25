@@ -8,17 +8,15 @@
 | 4 | CLI | Done | `src/mcpaudit/cli/`, `src/mcpaudit/reporting/`, `tests/cli/`, `docs/CLI.md` |
 | 5 | API and persistence | Done | `src/mcpaudit/{persistence,api}/`, `tests/{api,persistence}/`, `docs/API.md` |
 | 6 | Web dashboard | Done | `frontend/`, `src/mcpaudit/api/app.py` (serving), `tests/api/test_dashboard_serving.py`, `docs/DASHBOARD.md` |
-| 7 | Reporting polish and optional AI explanations | Not started (core report formats delivered in Phase 4) | |
+| 7 | Reporting polish and optional AI explanations | Done | `src/mcpaudit/reporting/sarif_report.py`, `src/mcpaudit/ai/`, `tests/ai/`, `docs/AI.md` |
 | 8 | Security testing, regression testing, full documentation, Docker | Not started | |
 
-## Test status (end of Phase 6)
+## Test status (end of Phase 7)
 
-* Python main suite: `uv run pytest -m "not timing" --cov` → 620 passed, 93% branch coverage.
-* Timing suite: `uv run pytest -m timing` → 40 passed (run without coverage, D-24).
-* Frontend: `npm run typecheck` clean, `npm test` → 27 passed, `npm run build` ok, `npm audit` → 0 vulnerabilities.
-* Ruff, mypy (strict), bandit, import-linter (3 contracts), pip-audit: clean.
-* Manual check: dashboard served by `mcpaudit serve` and exercised in a browser (every page, comparison, light/dark,
-  375 px width, no console errors or CSP violations).
+* Python main suite: 653 passed, 93% branch coverage; timing suite: 40 passed.
+* Frontend: typecheck clean, 30 tests passed, build ok, `npm audit` 0 vulnerabilities.
+* Ruff, mypy (strict), bandit, import-linter (3 contracts), pip-audit (all extras): clean.
+* Manual check: Settings AI section and finding page (AI disabled) in a browser, no console errors.
 
 ## Open items
 
@@ -37,3 +35,4 @@
   database is refused.
 * No browser end-to-end test runs in CI (Playwright would need browser downloads); the dashboard is covered by
   component tests with mocked API responses plus the manual browser check.
+* AI explanations are tested against a fake client only; no live API call has been made from this repository.

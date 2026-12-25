@@ -163,10 +163,30 @@ export interface Rule {
   version: number;
 }
 
+export interface StoreSettings {
+  retention_days: number | null;
+  ai_enabled: boolean;
+  ai_include_evidence: boolean;
+  ai_model: string;
+  ai_effort: "low" | "medium" | "high" | "xhigh" | "max";
+}
+
+export interface Explanation {
+  kind: "finding" | "summary";
+  finding_id: string | null;
+  requested_model: string;
+  model: string;
+  include_evidence: boolean;
+  served_by_fallback: boolean;
+  created_at: string;
+  text: string;
+}
+
 export interface SettingsView {
-  settings: { retention_days: number | null };
+  settings: StoreSettings;
   scan_roots: string[];
   vulndb: { available: boolean; source: string; snapshot_at: string | null; stale: boolean };
   limits: { max_upload_files: number; max_file_bytes: number; max_concurrent_scans: number };
+  ai: { sdk_installed: boolean; api_key_env_set: boolean; note: string };
   version: string;
 }

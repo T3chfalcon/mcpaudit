@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { AiPanel } from "../components/AiPanel";
 import { Button, Card, EmptyState, ErrorBox, KindBadge, Loading, PageHeader, SeverityBadge, Stat, inputClass } from "../components/ui";
 import { api, downloadReport, type ReportFormat } from "../lib/api";
 import { SEVERITIES, SEVERITY_RANK, formatDate, locationText } from "../lib/format";
@@ -105,6 +106,7 @@ export function ScanResultsPage() {
             <Button onClick={() => exportAs("html")} disabled={busy}>Export HTML</Button>
             <Button onClick={() => exportAs("markdown")} disabled={busy}>Markdown</Button>
             <Button onClick={() => exportAs("json")} disabled={busy}>JSON</Button>
+            <Button onClick={() => exportAs("sarif")} disabled={busy}>SARIF</Button>
             <Button variant="danger" onClick={remove} disabled={busy}>Delete</Button>
           </>
         }
@@ -279,6 +281,10 @@ export function ScanResultsPage() {
             </ul>
           )}
         </Card>
+      </div>
+
+      <div className="mt-4">
+        <AiPanel scanId={data.scan_id} />
       </div>
 
       <div className="mt-4">

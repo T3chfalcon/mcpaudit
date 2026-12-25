@@ -9,11 +9,12 @@ VS Code, Cursor, Windsurf, Codex, Cline), tool/resource/prompt metadata,
 security-relevant conditions with evidence, severity rationale and remediation.
 It never executes, installs or contacts anything it scans.
 
-> **Status: Phase 6 (web dashboard).** Engine, 54 detection rules,
-> JSON/Markdown/HTML reports, the `mcpaudit` CLI, SQLite scan history with
-> comparison and rug-pull detection, a hardened local HTTP API and a web
-> dashboard are implemented and tested. Not yet built: optional AI
-> explanations (Phase 7), live metadata mode, Docker packaging (Phase 8). Cursor, Windsurf and Codex config formats are supported but
+> **Status: Phase 7 (reporting and optional AI).** Engine, 54 detection rules,
+> JSON/Markdown/HTML/SARIF reports, the `mcpaudit` CLI, SQLite scan history
+> with comparison and rug-pull detection, a hardened local HTTP API, a web
+> dashboard and optional, off-by-default AI explanations are implemented and
+> tested. Not yet built: live metadata mode, Docker packaging and the full
+> release documentation (Phase 8). Cursor, Windsurf and Codex config formats are supported but
 > **not verified** against current vendor documentation (see
 > [docs/RESEARCH.md](docs/RESEARCH.md) §6).
 
@@ -44,10 +45,11 @@ Linux and macOS are supported. Docker packaging is planned for Phase 8.
 mcpaudit scan ~/.claude.json                 # one config file
 mcpaudit scan .                              # a project directory
 mcpaudit scan . -v                           # evidence, rationale, remediation
-mcpaudit scan . -f html -o mcpaudit.html     # report file
+mcpaudit scan . -f html -o mcpaudit.html     # report file (also json, markdown, sarif)
 mcpaudit db import npm-all.zip               # enable known-vulnerability checks (offline)
 mcpaudit rules show MCP-INJ-004
 mcpaudit history compare <old-scan> <new-scan>
+mcpaudit explain <scan-id> --dry-run         # optional AI explanation; see docs/AI.md
 pip install '.[server]' && mcpaudit serve    # dashboard + API on http://127.0.0.1:8765
 ```
 
@@ -68,8 +70,9 @@ usage error, `3` scan could not be completed (including "nothing scannable"),
 * Scanned content is untrusted data. MCPAudit never executes, installs or
   invokes anything it scans, and makes no network calls except the explicit
   `mcpaudit db download`.
-* Severity comes from deterministic rules. The planned AI integration will only
-  explain results.
+* Severity comes from deterministic rules. The optional AI integration only
+  explains results, sends nothing from scanned files unless asked, and is off
+  by default.
 * Secrets are masked in every output.
 
 ## Documentation
@@ -79,6 +82,7 @@ usage error, `3` scan could not be completed (including "nothing scannable"),
 | [docs/CLI.md](docs/CLI.md) | Commands, options, exit codes, examples, data locations |
 | [docs/API.md](docs/API.md) | HTTP API: security model, configuration, endpoints |
 | [docs/DASHBOARD.md](docs/DASHBOARD.md) | Web dashboard: build, pages, security |
+| [docs/AI.md](docs/AI.md) | Optional AI explanations: what is sent, prompt-injection handling, setup |
 | [docs/DETECTION_RULES.md](docs/DETECTION_RULES.md) | Generated rule catalogue: 54 rules with logic, limitations and test counts; 8 planned |
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Scope, result classification, requirements, definition of done |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, pipeline, contracts, scoring, redaction |

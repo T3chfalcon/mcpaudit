@@ -29,6 +29,7 @@ from rich.table import Table
 from rich.text import Text
 
 from mcpaudit import __version__
+from mcpaudit.ai import AiError, AiExplanation, AiRefusedError, Explainer
 from mcpaudit.baseline import BaselineError, load_baseline
 from mcpaudit.cli import storage, terminal
 from mcpaudit.core.enums import Category, Kind, ScanMode, Severity
@@ -36,7 +37,7 @@ from mcpaudit.core.limits import Limits
 from mcpaudit.core.models import ScanResult
 from mcpaudit.engine import Engine, ScanRequest, ruleset_version
 from mcpaudit.ingest.adapters.mcp_config import CLIENT_FORMATS
-from mcpaudit.persistence import ScanStore, StoreError
+from mcpaudit.persistence import ExplanationView, ScanStore, StoreError
 from mcpaudit.reporting import RENDERERS
 from mcpaudit.reporting.common import errored_checks, gate_failures
 from mcpaudit.rules import builtin_registry
@@ -75,6 +76,7 @@ class ScanFormat(StrEnum):
     json = "json"
     markdown = "markdown"
     html = "html"
+    sarif = "sarif"
 
 
 class ListFormat(StrEnum):
@@ -342,7 +344,7 @@ def scan(  # noqa: PLR0915 - option validation and output routing in one place
             sys.stdout.write(text)
             sys.stdout.flush()
     elif output is not None:
-        fail("--output needs --format json, markdown or html", EXIT_USAGE)
+        fail("--output needs --format json, markdown, html or sarif", EXIT_USAGE)
 
     # Terminal summary (stderr when stdout carries a report)
     console = err if report_to_stdout else out
@@ -408,7 +410,7 @@ def report(
         fail(str(exc))
     if fmt is ScanFormat.text:
         if output is not None:
-            fail("--output needs --format json, markdown or html", EXIT_USAGE)
+            fail("--output needs --format json, markdown, html or sarif", EXIT_USAGE)
         terminal.render_header(out, result, result.project_id)
         terminal.render_result(out, result, verbose=verbose)
         return
@@ -807,6 +809,119 @@ def private_dir_or_fail(path: Path) -> Path:
         return storage.private_dir(path)
     except OSError as exc:
         fail(f"cannot create {path} ({exc.strerror or type(exc).__name__})")
+
+
+# --------------------------------------------------------------------------- explain
+@app.command()
+def explain(
+    ref: Annotated[str, typer.Argument(help="Saved scan ID, or path to a JSON report.")],
+    finding: Annotated[
+        str | None,
+        typer.Option(
+            "--finding", help="Explain one finding (ID like MCPA-...). Default: summarise the scan."
+        ),
+    ] = None,
+    include_evidence: Annotated[
+        bool,
+        typer.Option(
+            "--include-evidence",
+            help="Also send redacted evidence, names and locations from the scanned files.",
+        ),
+    ] = False,
+    model: Annotated[str, typer.Option("--model", help="Claude model ID.")] = "claude-opus-5-5",
+    effort: Annotated[
+        str, typer.Option("--effort", help="low, medium, high, xhigh or max.")
+    ] = "medium",
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Print exactly what would be sent, and send nothing.")
+    ] = False,
+    save: Annotated[
+        bool, typer.Option("--save/--no-save", help="Store the explanation with the saved scan.")
+    ] = True,
+    fmt: Annotated[
+        ListFormat, typer.Option("--format", "-f", help="text or json")
+    ] = ListFormat.text,
+    no_color: Annotated[bool, typer.Option("--no-color")] = False,
+) -> None:
+    """Explain a finding, or summarise a scan, with Claude (optional; sends data to the Anthropic API).
+
+    Advisory only: the explanation never changes findings or severities. By default only rule
+    metadata, severities and result kinds are sent; nothing from the scanned files.
+    """
+    _configure_color(no_color)
+    try:
+        result = storage.load_result(ref)
+    except storage.StorageError as exc:
+        fail(str(exc))
+    registry = builtin_registry()
+    try:
+        explainer = Explainer(model=model, effort=effort)
+        if finding is not None:
+            rule_id = next((f.rule_id for f in result.findings if f.id == finding), None)
+            rule_cls = registry.get(rule_id) if rule_id else None
+            meta = rule_cls.meta if rule_cls else None
+            params = explainer.finding_request(result, finding, meta, include_evidence)
+        else:
+            metas = {r.meta.id: r.meta for r in registry}
+            params = explainer.summary_request(result, metas, include_evidence)
+    except AiError as exc:
+        fail(str(exc), EXIT_USAGE)
+    if dry_run:
+        sys.stdout.write(json.dumps(params, indent=2, ensure_ascii=False) + "\n")
+        err.print("Dry run: nothing was sent.", style="dim", markup=False)
+        return
+    sent = "rule metadata, severities and result kinds" + (
+        ", plus redacted evidence, names and locations from the scanned files"
+        if include_evidence
+        else ""
+    )
+    err.print(
+        f"Sending {sent} to the Anthropic API ({model}). Use --dry-run to see the exact request.",
+        style="dim",
+        markup=False,
+    )
+    try:
+        if finding is not None:
+            explanation = explainer.explain_finding(result, finding, meta, include_evidence)
+        else:
+            explanation = explainer.summarize(result, metas, include_evidence)
+    except AiRefusedError as exc:
+        fail(str(exc))
+    except AiError as exc:
+        fail(str(exc))
+    if save:
+        try:
+            store = storage.open_history(create=False)
+            if store is not None and store.exists(result.scan_id):
+                store.add_explanation(result.scan_id, _explanation_view(explanation))
+        except Exception as exc:
+            warn(f"explanation not saved ({type(exc).__name__})")
+    if fmt is ListFormat.json:
+        out.print_json(_explanation_view(explanation).model_dump_json())
+        return
+    note = " (served by a fallback model)" if explanation.served_by_fallback else ""
+    out.print(
+        Text(
+            f"AI-generated explanation by {explanation.model}{note}. Advisory: it may contain mistakes, "
+            "and findings and severities are unchanged.",
+            style="bold yellow",
+        )
+    )
+    out.print()
+    out.print(Text(explanation.text))
+
+
+def _explanation_view(e: AiExplanation) -> ExplanationView:
+    return ExplanationView(
+        kind=e.kind,
+        finding_id=e.finding_id,
+        requested_model=e.requested_model,
+        model=e.model,
+        include_evidence=e.include_evidence,
+        served_by_fallback=e.served_by_fallback,
+        created_at=e.created_at.isoformat(),
+        text=e.text,
+    )
 
 
 # --------------------------------------------------------------------------- serve

@@ -55,6 +55,9 @@ class ScanRow(Base):
     tools: Mapped[list[ToolSnapshotRow]] = relationship(
         back_populates="scan", cascade="all, delete-orphan", passive_deletes=True
     )
+    explanations: Mapped[list[AiExplanationRow]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class FindingRow(Base):
@@ -91,6 +94,24 @@ class ToolSnapshotRow(Base):
     sha256: Mapped[str] = mapped_column(String(64))
 
     scan: Mapped[ScanRow] = relationship(back_populates="tools")
+
+
+class AiExplanationRow(Base):
+    """Advisory AI text. Kept apart from findings: it never changes results."""
+
+    __tablename__ = "ai_explanations"
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scan_id: Mapped[str] = mapped_column(
+        ForeignKey("scans.scan_id", ondelete="CASCADE"), index=True
+    )
+    finding_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    kind: Mapped[str] = mapped_column(String(16))  # finding | summary
+    requested_model: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(64))
+    include_evidence: Mapped[bool] = mapped_column(Boolean)
+    served_by_fallback: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[str] = mapped_column(String(40))
+    text: Mapped[str] = mapped_column(Text)
 
 
 class SettingRow(Base):

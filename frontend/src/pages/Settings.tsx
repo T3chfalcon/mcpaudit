@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button, Card, ErrorBox, Loading, PageHeader, inputClass } from "../components/ui";
 import { api } from "../lib/api";
 import { formatBytes, formatDate } from "../lib/format";
+import type { SettingsView } from "../lib/types";
 import { useAsync } from "../lib/useAsync";
 
 export function SettingsPage() {
@@ -98,14 +99,78 @@ export function SettingsPage() {
           <p className="mt-2 text-xs text-slate-500">These are set by the server operator through environment variables (see docs/API.md).</p>
         </Card>
 
-        <Card title="AI explanations">
-          <p className="text-sm">
-            Not available in this version. MCPAudit makes no AI or other external calls when scanning, and severities are always produced by
-            deterministic rules.
-          </p>
-          <p className="mt-2 text-xs text-slate-500">An optional, explanation-only integration is planned; it will be off by default.</p>
-        </Card>
+        <AiSettings view={data} onSaved={reload} />
       </div>
     </>
+  );
+}
+
+function AiSettings({ view, onSaved }: { view: SettingsView; onSaved: () => void }) {
+  const st = view.settings;
+  const [enabled, setEnabled] = useState(st.ai_enabled);
+  const [evidence, setEvidence] = useState(st.ai_include_evidence);
+  const [model, setModel] = useState(st.ai_model);
+  const [effort, setEffort] = useState(st.ai_effort);
+  const [message, setMessage] = useState<string>();
+  const [error, setError] = useState<Error>();
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setMessage(undefined);
+    setError(undefined);
+    try {
+      await api.updateSettings({ ai_enabled: enabled, ai_include_evidence: evidence, ai_model: model.trim(), ai_effort: effort });
+      setMessage("Saved.");
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  return (
+    <Card title="AI explanations (optional)">
+      <form onSubmit={(e) => void save(e)} className="space-y-3 text-sm">
+        <p className="text-slate-600 dark:text-slate-300">
+          Explains findings and summarises scans with Claude. Advisory only: it never creates findings or changes severities, and
+          scanning never uses it. Off by default.
+        </p>
+        <dl className="grid grid-cols-2 gap-y-1 text-xs">
+          <dt>Anthropic SDK installed</dt>
+          <dd>{view.ai.sdk_installed ? "yes" : "no (pip install 'mcpaudit[ai]')"}</dd>
+          <dt>ANTHROPIC_API_KEY set on the server</dt>
+          <dd>{view.ai.api_key_env_set ? "yes" : "no (an ant auth login profile also works)"}</dd>
+        </dl>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Enable AI explanations
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={evidence} onChange={(e) => setEvidence(e.target.checked)} />
+          <span>
+            Include redacted evidence
+            <span className="block text-xs text-slate-500">
+              Also sends names, locations and masked evidence taken from the scanned files. Off: only MCPAudit&apos;s rule metadata,
+              severities and result kinds are sent.
+            </span>
+          </span>
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="mb-1 block font-medium">Model</span>
+            <input value={model} onChange={(e) => setModel(e.target.value)} className={inputClass} />
+          </label>
+          <label className="block">
+            <span className="mb-1 block font-medium">Effort</span>
+            <select value={effort} onChange={(e) => setEffort(e.target.value as typeof effort)} className={inputClass}>
+              {["low", "medium", "high", "xhigh", "max"].map((x) => (
+                <option key={x} value={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <Button type="submit" variant="primary">Save AI settings</Button>
+        {message && <p role="status" className="text-emerald-700 dark:text-emerald-300">{message}</p>}
+        {error && <ErrorBox error={error} />}
+      </form>
+    </Card>
   );
 }

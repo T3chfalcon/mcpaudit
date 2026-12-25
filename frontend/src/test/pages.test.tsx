@@ -188,11 +188,10 @@ describe("Rules", () => {
 });
 
 describe("Settings", () => {
-  it("saves retention and states AI is not available", async () => {
-    const fn = mockApi({ "GET /settings": settingsView, "PUT /settings": { ...settingsView, settings: { retention_days: 30 } } });
+  it("saves retention", async () => {
+    const fn = mockApi({ "GET /settings": settingsView, "PUT /settings": { ...settingsView, settings: { ...settingsView.settings, retention_days: 30 } } });
     renderAt("/settings");
-    expect(await screen.findByText(/Not available in this version/)).toBeInTheDocument();
-    expect(screen.getByText(/Known-vulnerability checks \(MCP-DEP-001\) are reported as skipped/)).toBeInTheDocument();
+    expect(await screen.findByText(/Known-vulnerability checks \(MCP-DEP-001\) are reported as skipped/)).toBeInTheDocument();
     const days = screen.getByLabelText(/Delete scans older than/);
     await userEvent.clear(days);
     await userEvent.type(days, "30");
@@ -200,6 +199,55 @@ describe("Settings", () => {
     await screen.findByText("Saved.");
     const put = fn.mock.calls.find(([, init]) => (init as RequestInit)?.method === "PUT");
     expect(JSON.parse(String((put?.[1] as RequestInit).body))).toEqual({ retention_days: 30 });
+  });
+
+  it("keeps AI off by default and saves AI settings explicitly", async () => {
+    const fn = mockApi({ "GET /settings": settingsView, "PUT /settings": settingsView });
+    renderAt("/settings");
+    const enable = await screen.findByLabelText("Enable AI explanations");
+    expect(enable).not.toBeChecked();
+    expect(screen.getByLabelText(/Include redacted evidence/)).not.toBeChecked();
+    expect(screen.getByText(/never creates findings or changes severities/)).toBeInTheDocument();
+    await userEvent.click(enable);
+    await userEvent.click(screen.getByRole("button", { name: "Save AI settings" }));
+    await screen.findAllByText("Saved.");
+    const put = fn.mock.calls.find(([, init]) => (init as RequestInit)?.method === "PUT");
+    expect(JSON.parse(String((put?.[1] as RequestInit).body))).toEqual({
+      ai_enabled: true, ai_include_evidence: false, ai_model: "claude-opus-5-5", ai_effort: "medium",
+    });
+  });
+});
+
+describe("AI panel", () => {
+  const explanation = {
+    kind: "finding", finding_id: "MCPA-0000000000000001", requested_model: "claude-opus-5-5", model: "claude-opus-5-5",
+    include_evidence: false, served_by_fallback: false, created_at: "2026-12-01T12:00:00Z", text: `Run as non-root. ${XSS}`,
+  };
+
+  it("is hidden when AI is disabled and nothing was generated", async () => {
+    mockApi({ "GET /scans/scan-1/findings": { finding: finding(), rule: rule() }, "GET /settings": settingsView, "GET /scans/scan-1/explanations": [] });
+    renderAt("/scans/scan-1/findings/MCPA-0000000000000001");
+    await screen.findByText("Run MCP servers as an unprivileged user.");
+    expect(screen.queryByRole("button", { name: "Explain with AI" })).toBeNull();
+  });
+
+  it("states what is sent, requests an explanation and labels it advisory", async () => {
+    const enabled = { ...settingsView, settings: { ...settingsView.settings, ai_enabled: true } };
+    let stored: unknown[] = [];
+    const fn = mockApi({
+      "GET /scans/scan-1/findings": { finding: finding(), rule: rule() },
+      "GET /settings": enabled,
+      "GET /scans/scan-1/explanations": () => stored,
+      "POST /scans/scan-1/explain": () => { stored = [explanation]; return explanation; },
+    });
+    const { container } = renderAt("/scans/scan-1/findings/MCPA-0000000000000001");
+    expect(await screen.findByText(/nothing from the scanned files/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Explain with AI" }));
+    expect(await screen.findByText(/Advisory: may contain mistakes; findings and severities are unchanged/)).toBeInTheDocument();
+    expect(screen.getByText(/Run as non-root\./)).toBeInTheDocument();
+    expect(container.querySelector("img")).toBeNull();
+    const post = fn.mock.calls.find(([u, init]) => String(u).includes("/explain") && (init as RequestInit)?.method === "POST");
+    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({ finding_id: "MCPA-0000000000000001" });
   });
 });
 

@@ -7,6 +7,8 @@ default, a bearer token when exposed beyond loopback.
 
 from __future__ import annotations
 
+import importlib.util
+import os
 import re
 import threading
 from collections.abc import Callable
@@ -25,6 +27,7 @@ from starlette.responses import HTMLResponse
 from starlette.staticfiles import StaticFiles
 
 from mcpaudit import __version__
+from mcpaudit.ai import AiError, AiRefusedError, AiUnavailableError, Explainer
 from mcpaudit.api.config import ApiConfig
 from mcpaudit.api.security import BodyLimitMiddleware, GuardMiddleware
 from mcpaudit.core.enums import Category, Severity
@@ -35,6 +38,7 @@ from mcpaudit.ingest.adapters.mcp_config import CLIENT_FORMATS
 from mcpaudit.ingest.discovery import SourceFile, is_candidate
 from mcpaudit.persistence import (
     Comparison,
+    ExplanationView,
     Overview,
     ScanStore,
     ScanSummary,
@@ -55,6 +59,7 @@ MEDIA = {
     "json": "application/json",
     "markdown": "text/markdown; charset=utf-8",
     "html": "text/html; charset=utf-8",
+    "sarif": "application/sarif+json",
 }
 
 
@@ -80,7 +85,13 @@ class SettingsView(BaseModel):
     scan_roots: list[str]
     vulndb: dict[str, Any]
     limits: dict[str, int]
+    ai: dict[str, Any]
     version: str
+
+
+class ExplainRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    finding_id: str | None = Field(default=None, max_length=32)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -159,8 +170,13 @@ def create_app(  # noqa: PLR0915 - route definitions share one closure
     config: ApiConfig,
     store: ScanStore | None = None,
     clock_engine: Callable[[OsvStore], Engine] | None = None,
+    explainer_factory: Callable[[StoreSettings], Explainer] | None = None,
 ) -> FastAPI:
     store = store or ScanStore(config.db_path)
+    ai_slots = threading.BoundedSemaphore(2)
+    make_explainer = explainer_factory or (
+        lambda st: Explainer(model=st.ai_model, effort=st.ai_effort)
+    )
     vulndb = _VulnDb(config.osv_dir)
     slots = threading.BoundedSemaphore(config.max_concurrent_scans)
     make_engine = clock_engine or (lambda db: Engine(vulndb=db))
@@ -394,7 +410,7 @@ def create_app(  # noqa: PLR0915 - route definitions share one closure
     @app.get("/api/v1/scans/{scan_id}/report")
     async def download_report(
         scan_id: str,
-        format: Annotated[str, Query(pattern="^(json|markdown|html)$")] = "html",
+        format: Annotated[str, Query(pattern="^(json|markdown|html|sarif)$")] = "html",
     ) -> Response:
         result = await _load(scan_id)
         body = RENDERERS[format](result)
@@ -450,6 +466,12 @@ def create_app(  # noqa: PLR0915 - route definitions share one closure
                 "max_file_bytes": config.max_file_bytes,
                 "max_concurrent_scans": config.max_concurrent_scans,
             },
+            ai={
+                "sdk_installed": importlib.util.find_spec("anthropic") is not None,
+                # Presence only: the value is never read into a response or a log.
+                "api_key_env_set": bool(os.environ.get("ANTHROPIC_API_KEY")),
+                "note": "Credentials are resolved by the Anthropic SDK in the server's environment.",
+            },
             version=__version__,
         )
 
@@ -467,6 +489,63 @@ def create_app(  # noqa: PLR0915 - route definitions share one closure
             ]
             raise HTTPException(422, details) from None
         return await run_in_threadpool(_settings_view)
+
+    # ------------------------------------------------------------------ AI explanations (opt-in)
+    @app.post("/api/v1/scans/{scan_id}/explain", response_model=ExplanationView, status_code=201)
+    async def explain(scan_id: str, body: ExplainRequest) -> ExplanationView:
+        settings = await run_in_threadpool(store.get_settings)
+        if not settings.ai_enabled:
+            raise HTTPException(403, "AI explanations are disabled (enable them in Settings)")
+        result = await _load(scan_id)
+        registry = builtin_registry()
+        if not ai_slots.acquire(blocking=False):
+            raise HTTPException(429, "an explanation is already being generated; try again shortly")
+        try:
+            explainer = make_explainer(settings)
+            if body.finding_id is not None:
+                found = next((f for f in result.findings if f.id == body.finding_id), None)
+                if found is None:
+                    raise HTTPException(404, "finding not found")
+                rule_cls = registry.get(found.rule_id)
+                explanation = await run_in_threadpool(
+                    explainer.explain_finding,
+                    result,
+                    body.finding_id,
+                    rule_cls.meta if rule_cls else None,
+                    settings.ai_include_evidence,
+                )
+            else:
+                metas = {r.meta.id: r.meta for r in registry}
+                explanation = await run_in_threadpool(
+                    explainer.summarize, result, metas, settings.ai_include_evidence
+                )
+        except AiUnavailableError as exc:
+            raise HTTPException(503, str(exc)) from None
+        except AiRefusedError as exc:
+            raise HTTPException(422, str(exc)) from None
+        except AiError as exc:
+            raise HTTPException(502, str(exc)) from None
+        finally:
+            ai_slots.release()
+        view = ExplanationView(
+            kind=explanation.kind,
+            finding_id=explanation.finding_id,
+            requested_model=explanation.requested_model,
+            model=explanation.model,
+            include_evidence=explanation.include_evidence,
+            served_by_fallback=explanation.served_by_fallback,
+            created_at=explanation.created_at.isoformat(),
+            text=explanation.text,
+        )
+        await run_in_threadpool(store.add_explanation, result.scan_id, view)
+        return view
+
+    @app.get("/api/v1/scans/{scan_id}/explanations", response_model=list[ExplanationView])
+    async def list_explanations(
+        scan_id: str, finding_id: Annotated[str | None, Query(max_length=32)] = None
+    ) -> list[ExplanationView]:
+        await _load(scan_id)
+        return await run_in_threadpool(store.explanations, scan_id, finding_id)
 
     @app.post("/api/v1/maintenance/purge")
     async def purge() -> dict[str, int]:

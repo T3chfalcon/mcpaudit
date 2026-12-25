@@ -54,11 +54,13 @@ the API to untrusted networks; with a token, put it behind TLS.
 | DELETE | `/scans/{id}` | 204 |
 | GET | `/scans/{id}/findings` | `?severity` (repeat) `&kind&rule_id&include_suppressed` |
 | GET | `/scans/{id}/findings/{finding_id}` | Finding plus its rule's metadata |
-| GET | `/scans/{id}/report` | `?format=json\|markdown\|html` as a download. The HTML report carries its own CSP |
+| GET | `/scans/{id}/report` | `?format=json\|markdown\|html\|sarif` as a download. The HTML report carries its own CSP |
+| POST | `/scans/{id}/explain` | Optional AI explanation, JSON `{"finding_id": "MCPA-…" \| null}`. 403 unless enabled in settings; 503 without the `ai` extra; 429 if two are already running. See [AI.md](AI.md) |
+| GET | `/scans/{id}/explanations` | Stored AI explanations (`?finding_id`) |
 | GET | `/compare` | `?base&head` → `{new, resolved, unchanged}` |
 | GET | `/rules`, `/rules/{id}` | `?category` (repeat) |
 | GET | `/stats/overview` | Totals, latest scan per project, open findings, recent scans, risk trend. All computed from stored scans; empty when nothing has been scanned |
-| GET / PUT | `/settings` | `{"retention_days": 1–3650 \| null}` plus read-only scan roots, vulnerability-data status and limits |
+| GET / PUT | `/settings` | `{"retention_days": 1–3650 \| null, "ai_enabled", "ai_include_evidence", "ai_model", "ai_effort"}` plus read-only scan roots, vulnerability-data status, limits and AI status (SDK installed, whether `ANTHROPIC_API_KEY` is set — never its value) |
 | POST | `/maintenance/purge` | Apply retention now (also runs after every scan) |
 
 ### Example (synthetic fixture)

@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 
+import { AiPanel } from "../components/AiPanel";
 import { Card, ErrorBox, ExternalLink, KindBadge, Loading, PageHeader, Pre, SeverityBadge } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDate, locationText, safeHref } from "../lib/format";
@@ -100,6 +101,7 @@ export function FindingDetailPage() {
           <Card title="Remediation">
             <p className="text-sm">{f.remediation}</p>
           </Card>
+          <AiPanel scanId={scanId} findingId={f.id} />
         </div>
         <div className="space-y-4">
           {rule && (

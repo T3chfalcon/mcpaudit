@@ -28,6 +28,9 @@ server = [
     "python-multipart>=0.0.37",
     "uvicorn>=0.58.0",
 ]
+ai = [
+    "anthropic>=2.25.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -40,7 +43,7 @@ artifacts = ["src/mcpaudit/api/webui/**"]
 
 [dependency-groups]
 dev = [
-    "mcpaudit[server]",  # API tests need the optional server stack
+    "mcpaudit[server,ai]",  # tests need the optional server and AI stacks (no network calls)
     "bandit>=1.9.4",
     "hypothesis>=6.178.0",
     "import-linter>=2.18",
@@ -69,6 +72,7 @@ ignore = ["PLR0913", "PLR0917", "PLR2004", "PLR0911", "PLR0912"]
 "src/mcpaudit/cli/*.py" = ["E501"]
 "src/mcpaudit/reporting/*.py" = ["E501"]
 "src/mcpaudit/api/*.py" = ["E501"]
+"src/mcpaudit/ai/*.py" = ["E501"]  # prompt text
 "tests/conftest.py" = ["TID251"]  # imports subprocess only to block it
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -114,7 +118,7 @@ type = "layers"
 layers = [
   "mcpaudit.cli",
   "mcpaudit.api",
-  "mcpaudit.engine | mcpaudit.persistence",
+  "mcpaudit.engine | mcpaudit.persistence | mcpaudit.ai",
   "mcpaudit.baseline | mcpaudit.rules | mcpaudit.reporting",
   "mcpaudit.ingest | mcpaudit.vulndb",
   "mcpaudit.core",
@@ -127,7 +131,7 @@ source_modules = [
   "mcpaudit.core", "mcpaudit.ingest", "mcpaudit.engine", "mcpaudit.baseline",
   "mcpaudit.rules", "mcpaudit.vulndb", "mcpaudit.reporting", "mcpaudit.cli", "mcpaudit.persistence",
 ]
-forbidden_modules = ["socket", "ssl", "http", "subprocess", "pickle", "fastapi", "starlette", "uvicorn"]
+forbidden_modules = ["socket", "ssl", "http", "subprocess", "pickle", "fastapi", "starlette", "uvicorn", "anthropic"]
 allow_indirect_imports = true  # direct imports only; layering is enforced by the layers contract  # urllib.request: AST ban test
 # The explicit `db download` command is the single sanctioned network path.
 ignore_imports = ["mcpaudit.vulndb.download -> ssl"]

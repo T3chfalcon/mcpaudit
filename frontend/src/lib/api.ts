@@ -10,6 +10,8 @@ import type {
   ScanList,
   ScanResult,
   SettingsView,
+  StoreSettings,
+  Explanation,
   Finding,
 } from "./types";
 
@@ -114,7 +116,15 @@ export const api = {
   rules: () => json<Rule[]>("/rules"),
   rule: (id: string) => json<Rule>(`/rules/${encodeURIComponent(id)}`),
   settings: () => json<SettingsView>("/settings"),
-  updateSettings: (changes: { retention_days: number | null }) =>
+  explain: (scanId: string, findingId: string | null) =>
+    json<Explanation>(`/scans/${encodeURIComponent(scanId)}/explain`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ finding_id: findingId }),
+    }),
+  explanations: (scanId: string, findingId?: string) =>
+    json<Explanation[]>(`/scans/${encodeURIComponent(scanId)}/explanations${query({ finding_id: findingId })}`),
+  updateSettings: (changes: Partial<StoreSettings>) =>
     json<SettingsView>("/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -137,8 +147,8 @@ export const api = {
     }),
 };
 
-export type ReportFormat = "json" | "markdown" | "html";
-const EXT: Record<ReportFormat, string> = { json: "json", markdown: "md", html: "html" };
+export type ReportFormat = "json" | "markdown" | "html" | "sarif";
+const EXT: Record<ReportFormat, string> = { json: "json", markdown: "md", html: "html", sarif: "sarif" };
 
 /** Download a report through fetch (so the bearer token is sent) and save it as a file. */
 export async function downloadReport(scanId: string, format: ReportFormat): Promise<void> {

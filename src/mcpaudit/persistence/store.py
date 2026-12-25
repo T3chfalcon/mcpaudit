@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, create_engine, delete, event, func, select
@@ -26,6 +26,7 @@ from mcpaudit.core.fingerprint import tool_key
 from mcpaudit.core.models import ScanResult
 from mcpaudit.persistence.models import (
     SCHEMA_VERSION,
+    AiExplanationRow,
     Base,
     FindingRow,
     MetaRow,
@@ -49,6 +50,11 @@ class StoreSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     retention_days: int | None = Field(default=90, ge=1, le=3650)  # None = keep forever
+    # Optional AI explanations: off by default; evidence is never sent unless enabled here.
+    ai_enabled: bool = False
+    ai_include_evidence: bool = False
+    ai_model: str = Field(default="claude-opus-5-5", pattern=r"^claude-[a-z0-9][a-z0-9.\-]{1,62}$")
+    ai_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
 
 
 # --------------------------------------------------------------------------- views
@@ -66,6 +72,17 @@ class ScanSummary(BaseModel):
     checks_error: int
     files_parsed: int
     compared_with: str | None
+
+
+class ExplanationView(BaseModel):
+    kind: str
+    finding_id: str | None
+    requested_model: str
+    model: str
+    include_evidence: bool
+    served_by_fallback: bool
+    created_at: str
+    text: str
 
 
 class FindingRef(BaseModel):
@@ -225,6 +242,7 @@ class ScanStore:
             if ids:
                 s.execute(delete(FindingRow).where(FindingRow.scan_id.in_(ids)))
                 s.execute(delete(ToolSnapshotRow).where(ToolSnapshotRow.scan_id.in_(ids)))
+                s.execute(delete(AiExplanationRow).where(AiExplanationRow.scan_id.in_(ids)))
                 s.execute(delete(ScanRow).where(ScanRow.scan_id.in_(ids)))
         return len(ids)
 
@@ -362,6 +380,33 @@ class ScanStore:
                 for r in reversed(trend_rows)
             ],
         )
+
+    # ------------------------------------------------------------------ AI explanations
+    def add_explanation(self, scan_id: str, view: ExplanationView) -> None:
+        with self.session() as s:
+            if s.get(ScanRow, scan_id) is None:
+                raise StoreError(f"no scan with id {scan_id!r}")
+            s.add(AiExplanationRow(scan_id=scan_id, **view.model_dump()))
+
+    def explanations(self, scan_id: str, finding_id: str | None = None) -> list[ExplanationView]:
+        with self.session() as s:
+            query = select(AiExplanationRow).where(AiExplanationRow.scan_id == scan_id)
+            if finding_id is not None:
+                query = query.where(AiExplanationRow.finding_id == finding_id)
+            rows = s.scalars(query.order_by(AiExplanationRow.pk.desc())).all()
+            return [
+                ExplanationView(
+                    kind=r.kind,
+                    finding_id=r.finding_id,
+                    requested_model=r.requested_model,
+                    model=r.model,
+                    include_evidence=r.include_evidence,
+                    served_by_fallback=r.served_by_fallback,
+                    created_at=r.created_at,
+                    text=r.text,
+                )
+                for r in rows
+            ]
 
     # ------------------------------------------------------------------ settings
     def get_settings(self) -> StoreSettings:

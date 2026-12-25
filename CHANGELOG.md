@@ -6,6 +6,20 @@ semantic versioning from its first release.
 
 ## [Unreleased]
 
+### Added (Phase 7: reporting and optional AI)
+- SARIF 2.1.0 report format (CLI `--format sarif`, API `?format=sarif`,
+  dashboard export): stable fingerprints, suppressions, skipped/errored checks
+  as notifications, GitHub `security-severity`.
+- Optional AI explanations with the Claude API (`mcpaudit[ai]` extra):
+  `mcpaudit explain` (finding or scan summary, `--dry-run`,
+  `--include-evidence`), API `POST /scans/{id}/explain` and
+  `GET /scans/{id}/explanations`, dashboard panels and settings. Off by
+  default; sends only rule metadata and severities unless evidence is opted
+  in; scanned text fenced as untrusted data; no tools; output escaped, swept
+  and labelled advisory; server-side refusal fallback enabled.
+- AI settings (`ai_enabled`, `ai_include_evidence`, `ai_model`, `ai_effort`)
+  and an explanations table deleted together with its scan.
+
 ### Added (Phase 6: web dashboard)
 - React + TypeScript + Vite + Tailwind + Recharts dashboard served by
   `mcpaudit serve` from the same origin: Overview, New scan, Scan results,

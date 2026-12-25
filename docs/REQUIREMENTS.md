@@ -204,7 +204,7 @@ invented numbers. No `dangerouslySetInnerHTML`.
   JSON and Markdown.
 - **FR-REP-04 MUST** No secret value appears in any report. A test scans
   all fixtures and asserts no dummy-secret string appears in any output.
-- **FR-REP-05 MAY** SARIF output for GitHub code scanning.
+- **FR-REP-05 MAY** SARIF output for GitHub code scanning. *(Implemented in Phase 7.)*
 
 ### 3.11 Optional AI (FR-AI)
 - **FR-AI-01 MUST** Opt-in Claude API integration for explanations,

@@ -227,3 +227,35 @@ is about 440 kB and loads on demand.
 versions, `package-lock.json` is committed, and installs use
 `npm ci --ignore-scripts`; the toolchain needs no install hooks. `npm audit`
 runs in CI.
+
+**D-47 AI is explanation-only and structurally isolated.** The model gets no
+tools, and its text is stored in a separate table and shown as labelled
+advisory text. Nothing parses the output into findings, severities or
+settings. Reports stay deterministic and do not include AI text.
+
+**D-48 Minimal AI payload by default.** Only MCPAudit's own rule metadata,
+severities, kinds, confidence and counts are sent. Names, locations and
+redacted evidence from scanned files need an explicit opt-in (CLI
+`--include-evidence`, setting `ai_include_evidence`). Raw files are never
+available to the AI module. `--dry-run` shows the exact request.
+
+**D-49 Untrusted data fencing.** Scanned text goes inside a `<scan_data>` JSON
+block with `<`, `>` and `&` escaped, under a system prompt that declares it
+untrusted. This lowers the injection risk; D-47 is what makes injection
+harmless.
+
+**D-50 Model defaults.** `claude-opus-5-5` at effort `medium` (set explicitly;
+it is that model's default), adaptive thinking left at the default, the
+server-side refusal fallback on (`fallbacks: "default"`), non-streaming with
+`max_tokens` 16,000. Model and effort are configurable; the model ID is
+validated against `claude-…`.
+
+**D-51 Credentials stay with the SDK.** The Anthropic SDK resolves credentials
+(`ANTHROPIC_API_KEY`, `ant auth login` profiles, workload identity). MCPAudit
+never reads them into its own state; the API reports only whether
+`ANTHROPIC_API_KEY` is set.
+
+**D-52 SARIF mapping.** Finding IDs go into `partialFingerprints`, baseline
+suppressions become `suppressions` of kind `external`, and skipped or errored
+checks become `toolExecutionNotifications`. `level` follows severity;
+`security-severity` is 9.5/8.0/5.5/3.0/0.1.

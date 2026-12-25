@@ -105,10 +105,11 @@ export const emptyOverview: Overview = {
 };
 
 export const settingsView: SettingsView = {
-  settings: { retention_days: 90 },
+  settings: { retention_days: 90, ai_enabled: false, ai_include_evidence: false, ai_model: "claude-opus-5-5", ai_effort: "medium" },
   scan_roots: [],
   vulndb: { available: false, source: "unavailable", snapshot_at: null, stale: true },
   limits: { max_upload_files: 20, max_file_bytes: 5 * 1024 * 1024, max_concurrent_scans: 2 },
+  ai: { sdk_installed: true, api_key_env_set: false, note: "" },
   version: "0.1.0.dev0",
 };
 

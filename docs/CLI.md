@@ -19,6 +19,7 @@ deliberately weak). No real configurations or credentials were used.
 | `mcpaudit history compare <base> <head>` | New / resolved / unchanged findings between two scans (`--fail-on-new` for CI) |
 | `mcpaudit history delete <id>` / `history purge` | Remove one scan / apply retention (deleted data is overwritten) |
 | `mcpaudit serve` | Run the local HTTP API (needs the `server` extra, see [API.md](API.md)) |
+| `mcpaudit explain <scan-id \| report.json>` | Optional AI explanation of a finding (`--finding`) or the scan; `--dry-run` shows the request and sends nothing ([AI.md](AI.md)) |
 | `mcpaudit rules list` | List detection rules (`-c` to filter by category) |
 | `mcpaudit rules show <rule-id>` | Detection logic, limitations, remediation, references |
 | `mcpaudit db status` | Is vulnerability data installed, and how old is it? |
@@ -53,7 +54,7 @@ mcpaudit scan TARGET [options]
 
 | Option | Description |
 |---|---|
-| `-f, --format text\|json\|markdown\|html` | `text` (default) prints a terminal summary. Other formats print the report to stdout, or to `--output` |
+| `-f, --format text\|json\|markdown\|html\|sarif` | `text` (default) prints a terminal summary. Other formats print the report to stdout, or to `--output` |
 | `-o, --output FILE` | Write the report to a file (created 0600). Refuses to overwrite without `--force` |
 | `--fail-on SEVERITY\|none` | Gate threshold (default `high`) |
 | `--strict` | Exit 3 if any check could not be performed |
@@ -221,3 +222,19 @@ On the next scan of the same project (the target's directory name, or
 scan. Changed definitions are Medium, and new tools on a known server are Low.
 The first scan of a project reports the check as skipped. Retention defaults to
 90 days and is applied after each saved scan (`mcpaudit history purge`).
+
+## SARIF and GitHub code scanning
+
+`--format sarif` writes SARIF 2.1.0. Each result keeps the MCPAudit finding ID
+in `partialFingerprints` (so alerts stay stable across runs), suppressions
+become SARIF suppressions, and skipped or failed checks become tool-execution
+notifications, never passing results. Severities map to `level`
+(critical/high → error, medium → warning, low/info → note) and to GitHub's
+`security-severity`.
+
+```yaml
+- run: mcpaudit scan . --format sarif --output mcpaudit.sarif --fail-on none --no-save
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: mcpaudit.sarif
+```

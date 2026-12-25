@@ -196,3 +196,34 @@ reduced to a sanitised base name, and directory structure is not preserved:
 labels: across all stored scans, and open in each project's latest scan.
 Nothing is estimated or invented; an empty database returns zeros and empty
 lists.
+
+**D-41 Dashboard served by the API, same origin.** The production build is
+written into `src/mcpaudit/api/webui/` (git-ignored, shipped in wheels via
+hatch `artifacts`) and served by Starlette `StaticFiles`, which confines files
+to the directory and does not follow symlinks. Same origin means no CORS, and
+the existing CSRF header and Host checks cover the UI's requests. Hash routing
+avoids server-side route fallbacks.
+
+**D-42 Dashboard CSP.** `script-src 'self'; style-src 'self'` with no
+`'unsafe-inline'`. Vite's module-preload polyfill and asset inlining are
+disabled so the build contains no inline code or data-URL assets. Recharts
+sets styles through the CSSOM, which CSP does not block.
+
+**D-43 Token handling in the browser.** The token is requested only after a
+401 and kept in `sessionStorage`, never `localStorage` or cookies (no ambient
+credentials, nothing for CSRF to ride on). Downloads use `fetch` plus a blob
+URL so the token is sent.
+
+**D-44 No browser end-to-end tests in CI (for now).** Playwright would download
+browser binaries in CI. Pages are covered by component tests against mocked API
+responses, and the real integration was checked manually in a browser. Revisit
+in Phase 8.
+
+**D-45 Code splitting.** Only the Overview page uses charts, so it is
+lazy-loaded. The initial bundle is about 307 kB (95 kB gzip); the chart chunk
+is about 440 kB and loads on demand.
+
+**D-46 Exact npm pins, no install scripts.** `package.json` pins exact
+versions, `package-lock.json` is committed, and installs use
+`npm ci --ignore-scripts`; the toolchain needs no install hooks. `npm audit`
+runs in CI.

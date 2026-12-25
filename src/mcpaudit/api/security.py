@@ -30,6 +30,12 @@ SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
 )
 API_CSP = b"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+# Dashboard pages: only same-origin scripts/styles/fetches, no inline code, no framing.
+UI_CSP = (
+    b"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    b"font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; "
+    b"form-action 'none'; frame-ancestors 'none'"
+)
 
 
 async def _send_json(send: Send, status: int, body: bytes) -> None:
@@ -133,7 +139,8 @@ class GuardMiddleware:
                 present = {k.lower() for k, _ in headers}
                 headers += [(k, v) for k, v in SECURITY_HEADERS if k not in present]
                 if b"content-security-policy" not in present:
-                    headers.append((b"content-security-policy", API_CSP))
+                    csp = API_CSP if path.startswith("/api/") else UI_CSP
+                    headers.append((b"content-security-policy", csp))
                 message = {**message, "headers": headers}
             await send(message)
 

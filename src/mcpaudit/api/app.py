@@ -21,6 +21,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.responses import HTMLResponse
+from starlette.staticfiles import StaticFiles
 
 from mcpaudit import __version__
 from mcpaudit.api.config import ApiConfig
@@ -47,6 +49,7 @@ from mcpaudit.rules.catalogue import rule_to_dict
 from mcpaudit.vulndb.store import OsvStore, is_stale
 
 SCAN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
+DEFAULT_UI_DIR = Path(__file__).parent / "webui"
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._\-]")
 MEDIA = {
     "json": "application/json",
@@ -468,5 +471,26 @@ def create_app(  # noqa: PLR0915 - route definitions share one closure
     @app.post("/api/v1/maintenance/purge")
     async def purge() -> dict[str, int]:
         return {"removed": await run_in_threadpool(store.purge)}
+
+    @app.api_route(
+        "/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE"], include_in_schema=False
+    )
+    async def api_not_found(rest: str) -> None:
+        raise HTTPException(404, "not found")
+
+    # Dashboard (same origin as the API, so no CORS is ever needed).
+    ui_dir = config.ui_dir or DEFAULT_UI_DIR
+    if (ui_dir / "index.html").is_file():
+        # StaticFiles refuses paths outside the directory and does not follow symlinks.
+        app.mount("/", StaticFiles(directory=ui_dir, html=True), name="dashboard")
+    else:
+
+        @app.get("/", include_in_schema=False)
+        async def no_dashboard() -> HTMLResponse:
+            return HTMLResponse(
+                "<!doctype html><title>MCPAudit</title><p>The dashboard has not been built. "
+                "Run <code>npm ci &amp;&amp; npm run build</code> in <code>frontend/</code>. "
+                "The API is available under <code>/api/v1</code>.</p>"
+            )
 
     return app

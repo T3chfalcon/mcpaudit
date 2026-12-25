@@ -35,6 +35,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mcpaudit"]
+# The built dashboard is git-ignored but must ship in wheels when present.
+artifacts = ["src/mcpaudit/api/webui/**"]
 
 [dependency-groups]
 dev = [

@@ -9,11 +9,11 @@ VS Code, Cursor, Windsurf, Codex, Cline), tool/resource/prompt metadata,
 security-relevant conditions with evidence, severity rationale and remediation.
 It never executes, installs or contacts anything it scans.
 
-> **Status: Phase 5 (API and persistence).** Engine, 54 detection rules,
+> **Status: Phase 6 (web dashboard).** Engine, 54 detection rules,
 > JSON/Markdown/HTML reports, the `mcpaudit` CLI, SQLite scan history with
-> comparison and rug-pull detection, and a hardened local HTTP API are
-> implemented and tested. Not yet built: web dashboard (Phase 6), optional AI
-> explanations (Phase 7), live metadata mode. Cursor, Windsurf and Codex config formats are supported but
+> comparison and rug-pull detection, a hardened local HTTP API and a web
+> dashboard are implemented and tested. Not yet built: optional AI
+> explanations (Phase 7), live metadata mode, Docker packaging (Phase 8). Cursor, Windsurf and Codex config formats are supported but
 > **not verified** against current vendor documentation (see
 > [docs/RESEARCH.md](docs/RESEARCH.md) §6).
 
@@ -33,6 +33,7 @@ Development:
 uv sync --locked
 uv run pytest -m "not timing"   # main suite
 uv run pytest -m timing         # ReDoS / performance budgets (run without coverage)
+(cd frontend && npm ci --ignore-scripts && npm test && npm run build)
 ```
 
 Linux and macOS are supported. Docker packaging is planned for Phase 8.
@@ -47,8 +48,11 @@ mcpaudit scan . -f html -o mcpaudit.html     # report file
 mcpaudit db import npm-all.zip               # enable known-vulnerability checks (offline)
 mcpaudit rules show MCP-INJ-004
 mcpaudit history compare <old-scan> <new-scan>
-pip install '.[server]' && mcpaudit serve    # local API on 127.0.0.1:8765
+pip install '.[server]' && mcpaudit serve    # dashboard + API on http://127.0.0.1:8765
 ```
+
+The dashboard must be built once from a checkout (`cd frontend && npm ci --ignore-scripts && npm run build`);
+see [docs/DASHBOARD.md](docs/DASHBOARD.md).
 
 Exit codes: `0` pass, `1` results at or above `--fail-on` (default high), `2`
 usage error, `3` scan could not be completed (including "nothing scannable"),
@@ -74,6 +78,7 @@ usage error, `3` scan could not be completed (including "nothing scannable"),
 |---|---|
 | [docs/CLI.md](docs/CLI.md) | Commands, options, exit codes, examples, data locations |
 | [docs/API.md](docs/API.md) | HTTP API: security model, configuration, endpoints |
+| [docs/DASHBOARD.md](docs/DASHBOARD.md) | Web dashboard: build, pages, security |
 | [docs/DETECTION_RULES.md](docs/DETECTION_RULES.md) | Generated rule catalogue: 54 rules with logic, limitations and test counts; 8 planned |
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Scope, result classification, requirements, definition of done |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, pipeline, contracts, scoring, redaction |

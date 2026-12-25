@@ -6,6 +6,19 @@ semantic versioning from its first release.
 
 ## [Unreleased]
 
+### Added (Phase 6: web dashboard)
+- React + TypeScript + Vite + Tailwind + Recharts dashboard served by
+  `mcpaudit serve` from the same origin: Overview, New scan, Scan results,
+  Finding details, Scan history with comparison, Rule library, Settings.
+- Strict CSP for dashboard pages (`script-src 'self'`, no inline code), token
+  prompt kept in session storage, downloads via fetch, hash routing, static
+  files confined to the build directory.
+- Frontend tests (Vitest + Testing Library) and a CI job (type-check, tests,
+  build, `npm audit`).
+
+### Changed
+- Unknown `/api/...` paths return JSON 404 instead of falling through.
+
 ### Added (Phase 5: API and persistence)
 - SQLite scan history (SQLAlchemy 2.x) shared by the CLI and the API: redacted
   results, findings index, tool-definition hashes, settings (retention). The

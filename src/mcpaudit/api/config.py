@@ -46,6 +46,7 @@ class ApiConfig:
     max_concurrent_scans: int = 2
     max_upload_files: int = 20
     max_file_bytes: int = 5 * 1024 * 1024
+    ui_dir: Path | None = None  # built dashboard; default: the package's webui directory
 
     @property
     def max_body_bytes(self) -> int:

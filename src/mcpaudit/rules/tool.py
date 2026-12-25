@@ -19,9 +19,10 @@ from mcpaudit.core.artifacts import (
     escape_pointer,
 )
 from mcpaudit.core.enums import AffectedType, ArtifactKind, Confidence, Kind, Severity
+from mcpaudit.core.fingerprint import tool_definition_hash, tool_key
 from mcpaudit.core.models import SourceLocation
 from mcpaudit.core.registry import register
-from mcpaudit.core.rule import RawEvidence, RawResult, Rule, RuleContext
+from mcpaudit.core.rule import RawEvidence, RawResult, Rule, RuleContext, SkipCheck
 from mcpaudit.rules._common import words
 from mcpaudit.rules._meta import SPEC_SECURITY, SPEC_TOOLS, meta, mod
 
@@ -715,4 +716,72 @@ class ToolNameCollision(Rule):
                         matched=name,
                     ),
                     discriminator=name,
+                )
+
+
+# --- MCP-TOOL-010 ------------------------------------------------------------------
+@register
+class ToolDefinitionChanged(Rule):
+    meta = meta(
+        "MCP-TOOL-010",
+        "Tool definition changed since the previous scan",
+        kind=Kind.FINDING,
+        severity=Severity.MEDIUM,
+        confidence=Confidence.HIGH,
+        applies_to=CATALOG,
+        description="""A tool's model-visible definition (name, title, description, input
+            schema or annotations) differs from the previous scan of the same project, or a
+            known server gained a new tool. Servers can change what they tell the model after
+            a user has reviewed and approved them (a "rug pull").""",
+        detection_logic="""SHA-256 of each tool's canonicalised definition is compared with the
+            hashes stored for the most recent earlier scan of the same project. Changed
+            definitions are Medium; tools added to a server that existed before are Low.
+            The check is skipped when there is no earlier scan to compare with.""",
+        limitations="""Needs scan history (CLI database or API); the first scan of a project
+            is skipped. Only hashes are stored, so the report says that a definition
+            changed, not how; compare the two catalog files to see the difference.
+            Legitimate server updates also trigger this rule. Removed tools are not
+            reported.""",
+        impact="Instructions or capabilities can change after approval without the user noticing.",
+        remediation="""Review the new definition (diff the catalogs), re-approve the server
+            only if the change is expected, and pin server versions so definitions change
+            only on deliberate upgrades.""",
+        references=(SPEC_SECURITY, SPEC_TOOLS),
+        cwe_ids=(494, 1357),
+        modifiers=(mod("added", "a new tool appeared on a known server", Severity.LOW),),
+    )
+
+    def check(self, artifact: Artifact, ctx: RuleContext) -> Iterable[RawResult]:
+        if not isinstance(artifact, ToolCatalog):
+            return
+        previous = ctx.previous_tools
+        if previous is None:
+            raise SkipCheck("no earlier scan of this project to compare tool definitions with")
+        server = server_label(artifact)
+        prefix = tool_key(server, "")
+        known_server = any(k.startswith(prefix) for k in previous)
+        since = f" since scan {ctx.previous_scan_id}" if ctx.previous_scan_id else ""
+        for tool in artifact.tools:
+            digest = tool_definition_hash(
+                tool.name,
+                tool.title,
+                tool.description.value if tool.description else None,
+                tool.input_schema,
+                tool.annotations,
+            )
+            before = previous.get(tool_key(server, tool.name))
+            if before is None and known_server:
+                yield tool_result(
+                    artifact,
+                    tool,
+                    f"tool `{tool.name}` is new on server `{server}`{since}",
+                    modifiers=["added"],
+                    context={"sha256": digest[:16]},
+                )
+            elif before is not None and before != digest:
+                yield tool_result(
+                    artifact,
+                    tool,
+                    f"definition of `{tool.name}` changed{since}",
+                    context={"previous_sha256": before[:16], "sha256": digest[:16]},
                 )

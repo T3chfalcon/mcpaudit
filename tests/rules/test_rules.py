@@ -14,6 +14,7 @@ import pytest
 
 from mcpaudit.core.clock import FixedClock
 from mcpaudit.core.enums import CheckStatus
+from mcpaudit.core.fingerprint import tool_key
 from mcpaudit.core.registry import RuleRegistry
 from mcpaudit.engine import Engine, ScanRequest
 from mcpaudit.rules import builtin_registry
@@ -52,7 +53,25 @@ def run_case(case: Case, tmp_path: Path, store: OsvStore | None):  # type: ignor
     engine = Engine(
         registry=RuleRegistry([rule]), clock=CLOCK, vulndb=store if case.vulndb else None
     )
-    return engine.scan(ScanRequest(tmp_path, scan_id="test"))
+    previous = None
+    if case.before is not None:
+        earlier_dir = tmp_path.parent / f"{tmp_path.name}-before"
+        for rel, content in case.before.items():
+            path = earlier_dir / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        earlier = engine.scan(ScanRequest(earlier_dir, scan_id="earlier"))
+        previous = {
+            tool_key(f.server, f.tool): f.sha256 for f in earlier.inventory.tool_fingerprints
+        }
+    return engine.scan(
+        ScanRequest(
+            tmp_path,
+            scan_id="test",
+            previous_tools=previous,
+            previous_scan_id="earlier" if previous is not None else None,
+        )
+    )
 
 
 @pytest.mark.parametrize("case", ALL_CASES, ids=lambda c: c.id)

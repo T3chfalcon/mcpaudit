@@ -93,6 +93,7 @@ class Case:
     modifier: str | None = None  # modifier id expected in every result's rationale
     vulndb: bool = False
     expect_status: str | None = None  # check status expected instead of findings
+    before: dict[str, str] | None = None  # earlier scan of the same project (history)
     notes: str = field(default="")
 
     @property

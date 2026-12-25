@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from itertools import islice
@@ -29,7 +29,7 @@ from mcpaudit.core.artifacts import (
 )
 from mcpaudit.core.clock import Clock, clock_from_env
 from mcpaudit.core.enums import CheckStatus, ScanMode
-from mcpaudit.core.fingerprint import finding_fingerprint
+from mcpaudit.core.fingerprint import finding_fingerprint, tool_definition_hash
 from mcpaudit.core.limits import Limits
 from mcpaudit.core.models import (
     AffectedComponent,
@@ -41,6 +41,7 @@ from mcpaudit.core.models import (
     InventoryServer,
     ScanResult,
     SourceLocation,
+    ToolFingerprint,
     VulnDbStatus,
 )
 from mcpaudit.core.redaction import Redactor, collect_sensitive_literals, mask_secret
@@ -84,6 +85,8 @@ class ScanRequest:
     scan_id: str | None = None
     project_id: str | None = None
     client_format: str | None = None  # None = detect from structure
+    previous_tools: Mapping[str, str] | None = None  # from the caller's scan history
+    previous_scan_id: str | None = None
 
 
 Progress = Callable[[str], None]
@@ -164,6 +167,8 @@ class Engine:
             artifact_set=artifact_set,
             vulndb=self.vulndb,
             known_secrets=frozenset(known_secrets),
+            previous_tools=request.previous_tools,
+            previous_scan_id=request.previous_scan_id,
         )
         rule_classes = self.registry.select(request.include_rules, request.exclude_rules)
         self.progress(f"running {len(rule_classes)} rule(s)")
@@ -201,6 +206,7 @@ class Engine:
             inventory=_inventory(artifacts, discovery.examined, parsed, unrecognised),
             vulndb=self._vulndb_status(),
             limitations=list(STATIC_LIMITATIONS),
+            compared_with=request.previous_scan_id if request.previous_tools is not None else None,
         )
 
     def _run_rule(
@@ -390,7 +396,29 @@ def _inventory(
         oauth_documents=sum(1 for a in artifacts if isinstance(a, OAuthMetadata)),
         unrecognised_files=[escape_untrusted(p, keep_newlines=False) for p in unrecognised[:200]],
         unrecognised_count=len(unrecognised),
+        tool_fingerprints=tool_fingerprints(catalogs),
     )
+
+
+def tool_fingerprints(catalogs: Sequence[ToolCatalog]) -> list[ToolFingerprint]:
+    """Definition hashes for every tool, keyed by the same server label rules use."""
+    out = {
+        (c.server_name or c.path, t.name): tool_definition_hash(
+            t.name,
+            t.title,
+            t.description.value if t.description else None,
+            t.input_schema,
+            t.annotations,
+        )
+        for c in catalogs
+        for t in c.tools
+    }
+    return [
+        ToolFingerprint(
+            server=safe_snippet(server, 200), tool=safe_snippet(tool, 200), sha256=digest
+        )
+        for (server, tool), digest in sorted(out.items())
+    ]
 
 
 __all__ = ["FATAL_DIAGNOSTICS", "Engine", "ScanRequest", "UnsupportedModeError"]

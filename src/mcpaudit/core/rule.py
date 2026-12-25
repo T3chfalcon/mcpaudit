@@ -8,7 +8,7 @@ the clock or keep state between calls.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import ClassVar, Protocol
@@ -114,6 +114,10 @@ class RuleContext:
     artifact_set: ArtifactSet
     vulndb: VulnDbReader | None = None
     known_secrets: frozenset[str] = field(default_factory=frozenset)
+    # Tool definition hashes from the previous scan of the same project, keyed by
+    # fingerprint.tool_key(server, tool). None = no earlier scan to compare with.
+    previous_tools: Mapping[str, str] | None = None
+    previous_scan_id: str | None = None
 
 
 class SkipCheck(Exception):

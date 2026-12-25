@@ -15,7 +15,10 @@ deliberately weak). No real configurations or credentials were used.
 |---|---|
 | `mcpaudit scan <target>` | Scan a configuration file or a project directory |
 | `mcpaudit report <scan-id \| report.json>` | Re-render a saved scan or a JSON report |
-| `mcpaudit report --list` | List saved scans |
+| `mcpaudit history list` | List saved scans (`report --list` is an alias) |
+| `mcpaudit history compare <base> <head>` | New / resolved / unchanged findings between two scans (`--fail-on-new` for CI) |
+| `mcpaudit history delete <id>` / `history purge` | Remove one scan / apply retention (deleted data is overwritten) |
+| `mcpaudit serve` | Run the local HTTP API (needs the `server` extra, see [API.md](API.md)) |
 | `mcpaudit rules list` | List detection rules (`-c` to filter by category) |
 | `mcpaudit rules show <rule-id>` | Detection logic, limitations, remediation, references |
 | `mcpaudit db status` | Is vulnerability data installed, and how old is it? |
@@ -61,7 +64,7 @@ mcpaudit scan TARGET [options]
 | `--baseline FILE` | Suppression baseline. Never loaded automatically from the scanned tree |
 | `--db-dir DIR` | Vulnerability database location |
 | `--scan-id ID`, `--project-id NAME` | Fixed identifiers. With `SOURCE_DATE_EPOCH`, JSON and Markdown output is byte-reproducible |
-| `--save/--no-save` | Keep the redacted result for `mcpaudit report` (default: save) |
+| `--save/--no-save` | Record the redacted result in the scan history (default: save). Needed for `report`, `history compare` and MCP-TOOL-010. With `--no-save` the history is still read (for MCP-TOOL-010) but not written |
 | `--allow-empty` | Exit 0 when nothing scannable was found |
 | `-v, --verbose` | Evidence, severity rationale, impact, remediation and references for each result |
 | `-q, --quiet` | One summary line (for CI logs) |
@@ -144,7 +147,8 @@ GitHub Actions step:
 ## `mcpaudit report`
 
 ```bash
-mcpaudit report --list
+mcpaudit history list
+mcpaudit history compare scan-a scan-b --fail-on-new high
 mcpaudit report demo-clean                       # Markdown to stdout
 mcpaudit report demo-clean -f html -o clean.html
 mcpaudit report path/to/report.json -f text -v   # re-render a JSON report
@@ -192,7 +196,7 @@ mcpaudit db download [-e npm|pypi|all] [--keep-archive] [--use-proxy-env]
 | Item | Default | Override |
 |---|---|---|
 | Data directory | `$XDG_DATA_HOME/mcpaudit` or `~/.local/share/mcpaudit` (Linux and macOS) | `MCPAUDIT_HOME` |
-| Saved scans | `<data>/scans/<scan-id>.json` (0600, redacted) | `--no-save` |
+| Scan history | `<data>/mcpaudit.db` (SQLite, 0600, redacted results, `secure_delete`; shared with `mcpaudit serve`) | `MCPAUDIT_DB`, `--no-save` |
 | Vulnerability DB | `<data>/osv/` (0700) | `--db-dir` |
 
 ## Security behaviour
@@ -208,3 +212,12 @@ mcpaudit db download [-e npm|pypi|all] [--keep-archive] [--use-proxy-env]
   and evidence goes in code fences.
 * Errors never print tracebacks or local variables (Typer's pretty exceptions
   are disabled). Unexpected failures print the exception type only.
+
+## Scan history and rug-pull detection
+
+Every saved scan records a SHA-256 hash of each tool's model-visible definition.
+On the next scan of the same project (the target's directory name, or
+`--project-id`), MCP-TOOL-010 compares the tools with the most recent earlier
+scan. Changed definitions are Medium, and new tools on a known server are Low.
+The first scan of a project reports the check as skipped. Retention defaults to
+90 days and is applied after each saved scan (`mcpaudit history purge`).

@@ -9,10 +9,11 @@ VS Code, Cursor, Windsurf, Codex, Cline), tool/resource/prompt metadata,
 security-relevant conditions with evidence, severity rationale and remediation.
 It never executes, installs or contacts anything it scans.
 
-> **Status: Phase 4 (CLI).** Engine, 53 detection rules, JSON/Markdown/HTML
-> reports and the `mcpaudit` CLI are implemented and tested. Not yet built:
-> web API and dashboard (Phases 5–6), optional AI explanations (Phase 7), live
-> metadata mode. Cursor, Windsurf and Codex config formats are supported but
+> **Status: Phase 5 (API and persistence).** Engine, 54 detection rules,
+> JSON/Markdown/HTML reports, the `mcpaudit` CLI, SQLite scan history with
+> comparison and rug-pull detection, and a hardened local HTTP API are
+> implemented and tested. Not yet built: web dashboard (Phase 6), optional AI
+> explanations (Phase 7), live metadata mode. Cursor, Windsurf and Codex config formats are supported but
 > **not verified** against current vendor documentation (see
 > [docs/RESEARCH.md](docs/RESEARCH.md) §6).
 
@@ -45,6 +46,8 @@ mcpaudit scan . -v                           # evidence, rationale, remediation
 mcpaudit scan . -f html -o mcpaudit.html     # report file
 mcpaudit db import npm-all.zip               # enable known-vulnerability checks (offline)
 mcpaudit rules show MCP-INJ-004
+mcpaudit history compare <old-scan> <new-scan>
+pip install '.[server]' && mcpaudit serve    # local API on 127.0.0.1:8765
 ```
 
 Exit codes: `0` pass, `1` results at or above `--fail-on` (default high), `2`
@@ -70,7 +73,8 @@ usage error, `3` scan could not be completed (including "nothing scannable"),
 | Document | Contents |
 |---|---|
 | [docs/CLI.md](docs/CLI.md) | Commands, options, exit codes, examples, data locations |
-| [docs/DETECTION_RULES.md](docs/DETECTION_RULES.md) | Generated rule catalogue: 53 rules with logic, limitations and test counts; 9 planned |
+| [docs/API.md](docs/API.md) | HTTP API: security model, configuration, endpoints |
+| [docs/DETECTION_RULES.md](docs/DETECTION_RULES.md) | Generated rule catalogue: 54 rules with logic, limitations and test counts; 8 planned |
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Scope, result classification, requirements, definition of done |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, pipeline, contracts, scoring, redaction |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | What MCPAudit detects (and doesn't), and threats to MCPAudit itself |

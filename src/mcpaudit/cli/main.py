@@ -36,10 +36,12 @@ from mcpaudit.core.limits import Limits
 from mcpaudit.core.models import ScanResult
 from mcpaudit.engine import Engine, ScanRequest, ruleset_version
 from mcpaudit.ingest.adapters.mcp_config import CLIENT_FORMATS
+from mcpaudit.persistence import ScanStore, StoreError
 from mcpaudit.reporting import RENDERERS
 from mcpaudit.reporting.common import errored_checks, gate_failures
 from mcpaudit.rules import builtin_registry
 from mcpaudit.rules.catalogue import render_markdown as render_catalogue
+from mcpaudit.rules.catalogue import rule_to_dict
 from mcpaudit.vulndb.store import (
     ECOSYSTEMS,
     OsvStore,
@@ -233,7 +235,10 @@ def scan(  # noqa: PLR0915 - option validation and output routing in one place
     ] = None,
     save: Annotated[
         bool,
-        typer.Option("--save/--no-save", help="Keep the redacted result for `mcpaudit report`."),
+        typer.Option(
+            "--save/--no-save",
+            help="Record the redacted result in the scan history (used by `report`, `history compare` and MCP-TOOL-010).",
+        ),
     ] = True,
     allow_empty: Annotated[
         bool,
@@ -286,6 +291,17 @@ def scan(  # noqa: PLR0915 - option validation and output routing in one place
         if status is not None:
             status.update(message)
 
+    # Scan history: earlier tool definitions of this project feed MCP-TOOL-010.
+    history = None
+    previous: tuple[str, dict[str, str]] | None = None
+    try:
+        history = storage.open_history(create=save)
+        if history is not None:
+            previous = history.latest_tool_hashes(storage.project_name(target, project_id))
+    except storage.StorageError as exc:
+        warn(f"{exc}; continuing without scan history")
+        history = None
+
     try:
         engine = Engine(vulndb=_open_vulndb(db_dir), progress=progress)
         result = engine.scan(
@@ -299,6 +315,8 @@ def scan(  # noqa: PLR0915 - option validation and output routing in one place
                 project_id=project_id,
                 client_format=None if client_format == "auto" else client_format,
                 limits=Limits(),
+                previous_tools=previous[1] if previous else None,
+                previous_scan_id=previous[0] if previous else None,
             )
         )
     finally:
@@ -306,12 +324,14 @@ def scan(  # noqa: PLR0915 - option validation and output routing in one place
             status.stop()
 
     failures = gate_failures(result, threshold)
-    saved_path = None
-    if save:
+    saved = False
+    if save and history is not None:
         try:
-            saved_path = storage.save_result(result)
-        except storage.StorageError as exc:
-            warn(f"result not saved: {exc}")
+            history.save(result, source="cli")
+            history.purge()  # apply the retention setting
+            saved = True
+        except Exception as exc:
+            warn(f"result not saved to history ({type(exc).__name__})")
 
     # Report output
     if fmt is not ScanFormat.text:
@@ -336,7 +356,7 @@ def scan(  # noqa: PLR0915 - option validation and output routing in one place
         terminal.render_gate(console, failures, threshold)
         if output is not None:
             console.print(Text.assemble(("Report: ", "bold"), terminal.t(str(output))))
-        if saved_path is not None:
+        if saved:
             console.print(
                 terminal.t(
                     f"Saved as scan {result.scan_id} (mcpaudit report {result.scan_id})", "dim"
@@ -378,22 +398,7 @@ def report(
     """Render a saved scan (or a JSON report file) as text, JSON, Markdown or HTML."""
     _configure_color(no_color)
     if list_scans:
-        saved = storage.list_saved()
-        if not saved:
-            out.print(f"No saved scans in {storage.scans_dir()}", markup=False)
-            return
-        table = Table(box=None, pad_edge=False)
-        for col in ("Scan ID", "Project", "Started", "Risk", "Findings"):
-            table.add_column(col)
-        for s in saved:
-            table.add_row(
-                terminal.t(s.scan_id),
-                terminal.t(s.project_id),
-                s.started_at.isoformat(),
-                terminal.sev(s.risk_rating),
-                str(s.findings),
-            )
-        out.print(table)
+        history_list(project=None, limit=50, fmt=ListFormat.text, no_color=no_color)
         return
     if not ref:
         fail("give a scan ID or a JSON report path (or use --list)", EXIT_USAGE)
@@ -415,6 +420,128 @@ def report(
         err.print(Text.assemble(("Report: ", "bold"), terminal.t(str(output))))
 
 
+# --------------------------------------------------------------------------- history
+history_app = typer.Typer(help="Scan history: list, compare, delete, purge.", no_args_is_help=True)
+app.add_typer(history_app, name="history")
+
+
+def _history_or_fail() -> ScanStore:
+    try:
+        store = storage.open_history(create=False)
+    except storage.StorageError as exc:
+        fail(str(exc))
+    if store is None:
+        fail(f"no scan history yet ({storage.history_db_path()})")
+    return store
+
+
+@history_app.command("list")
+def history_list(
+    project: Annotated[
+        str | None, typer.Option("--project", "-p", help="Only this project ID.")
+    ] = None,
+    limit: Annotated[int, typer.Option("--limit", "-n", min=1, max=500)] = 50,
+    fmt: Annotated[ListFormat, typer.Option("--format", "-f")] = ListFormat.text,
+    no_color: Annotated[bool, typer.Option("--no-color")] = False,
+) -> None:
+    """List saved scans, newest first."""
+    _configure_color(no_color)
+    store = storage.open_history(create=False)
+    rows, total = store.list_scans(project_id=project, limit=limit) if store else ([], 0)
+    if fmt is ListFormat.json:
+        out.print_json(json.dumps({"total": total, "scans": [r.model_dump() for r in rows]}))
+        return
+    if not rows:
+        out.print(f"No saved scans in {storage.history_db_path()}", markup=False)
+        return
+    table = Table(box=None, pad_edge=False)
+    for col in ("Scan ID", "Project", "Finished", "Risk", "Crit", "High", "Med", "Low", "Skipped"):
+        table.add_column(col)
+    for r in rows:
+        table.add_row(
+            terminal.t(r.scan_id),
+            terminal.t(r.project_id),
+            r.finished_at,
+            terminal.sev(r.risk_rating),
+            *(str(r.counts[k]) for k in ("critical", "high", "medium", "low")),
+            str(r.checks_skipped),
+        )
+    out.print(table)
+    if total > len(rows):
+        out.print(f"{len(rows)} of {total} shown (--limit)", style="dim", markup=False)
+
+
+@history_app.command("compare")
+def history_compare(
+    base: Annotated[str, typer.Argument(help="Earlier scan ID.")],
+    head: Annotated[str, typer.Argument(help="Later scan ID.")],
+    fmt: Annotated[ListFormat, typer.Option("--format", "-f")] = ListFormat.text,
+    fail_on_new: Annotated[
+        FailOn,
+        typer.Option("--fail-on-new", help="Exit 1 if a NEW result is at or above this severity."),
+    ] = FailOn.none,
+    no_color: Annotated[bool, typer.Option("--no-color")] = False,
+) -> None:
+    """Show findings that are new, resolved or unchanged between two scans."""
+    _configure_color(no_color)
+    try:
+        cmp = _history_or_fail().compare(base, head)
+    except StoreError as exc:
+        fail(str(exc))
+    if fmt is ListFormat.json:
+        out.print_json(cmp.model_dump_json())
+    else:
+        out.print(Text.assemble(("Comparing ", "bold"), terminal.t(base), " -> ", terminal.t(head)))
+        for label, items, style in (
+            ("New", cmp.new, "red"),
+            ("Resolved", cmp.resolved, "green"),
+            ("Unchanged", cmp.unchanged, "dim"),
+        ):
+            out.print(Text.assemble((f"{label}: {len(items)}", f"bold {style}")))
+            for f in items:
+                out.print(
+                    Text.assemble(
+                        "  ",
+                        terminal.sev(f.severity),
+                        " ",
+                        terminal.t(f.rule_id),
+                        " ",
+                        terminal.t(f.title),
+                        "  ",
+                        terminal.t(f.location, "dim"),
+                    )
+                )
+    if fail_on_new is not FailOn.none:
+        threshold = Severity(fail_on_new.value)
+        if any(Severity(f.severity).rank >= threshold.rank for f in cmp.new):
+            raise typer.Exit(EXIT_FINDINGS)
+
+
+@history_app.command("delete")
+def history_delete(scan_id: Annotated[str, typer.Argument(help="Scan ID to delete.")]) -> None:
+    """Delete one saved scan."""
+    if not _history_or_fail().delete(scan_id):
+        fail(f"no saved scan with id {scan_id!r}")
+    out.print(f"Deleted scan {scan_id}", markup=False)
+
+
+@history_app.command("purge")
+def history_purge(
+    older_than: Annotated[
+        int | None,
+        typer.Option("--older-than", min=1, help="Days; default: the retention setting."),
+    ] = None,
+) -> None:
+    """Delete saved scans older than the retention period (deleted data is overwritten)."""
+    store = _history_or_fail()
+    days = older_than if older_than is not None else store.get_settings().retention_days
+    if days is None:
+        out.print("Retention is set to keep scans forever; pass --older-than DAYS.", markup=False)
+        return
+    removed = store.purge(retention_days=days)
+    out.print(f"Removed {removed} scan(s) older than {days} day(s)", markup=False)
+
+
 # --------------------------------------------------------------------------- rules
 @rules_app.command("list")
 def rules_list(
@@ -429,7 +556,7 @@ def rules_list(
     include, _ = _resolve_rules(category, [], [])
     rules = builtin_registry().select(include)
     if fmt is ListFormat.json:
-        out.print_json(json.dumps([_rule_dict(r.meta) for r in rules]))
+        out.print_json(json.dumps([rule_to_dict(r.meta) for r in rules]))
     elif fmt is ListFormat.markdown:
         sys.stdout.write(render_catalogue(rules))
     else:
@@ -447,31 +574,6 @@ def rules_list(
         )
 
 
-def _rule_dict(m) -> dict[str, object]:  # type: ignore[no-untyped-def]
-    return {
-        "id": m.id,
-        "title": m.title,
-        "category": m.category.value,
-        "kind": m.kind.value,
-        "default_severity": m.default_severity.value,
-        "default_confidence": m.default_confidence.value,
-        "applies_to": sorted(k.value for k in m.applies_to),
-        "transports": sorted(t.value for t in m.transports) if m.transports else None,
-        "description": m.description,
-        "detection_logic": m.detection_logic,
-        "limitations": m.limitations,
-        "impact": m.impact,
-        "remediation": m.remediation,
-        "severity_modifiers": [
-            {"id": x.id, "severity": x.severity.value, "description": x.description}
-            for x in m.severity_modifiers
-        ],
-        "references": list(m.references),
-        "cwe": list(m.cwe),
-        "version": m.version,
-    }
-
-
 @rules_app.command("show")
 def rules_show(
     rule_id: Annotated[str, typer.Argument(help="Rule ID, e.g. MCP-SEC-003.")],
@@ -484,7 +586,7 @@ def rules_show(
     rule = builtin_registry().get(rule_id.upper())
     if rule is None:  # pragma: no cover - _resolve_rules already exited
         fail(f"unknown rule {rule_id!r}", EXIT_USAGE)
-    data = _rule_dict(rule.meta)
+    data = rule_to_dict(rule.meta)
     if fmt is ListFormat.json:
         out.print_json(json.dumps(data))
         return
@@ -705,6 +807,47 @@ def private_dir_or_fail(path: Path) -> Path:
         return storage.private_dir(path)
     except OSError as exc:
         fail(f"cannot create {path} ({exc.strerror or type(exc).__name__})")
+
+
+# --------------------------------------------------------------------------- serve
+@app.command()
+def serve(
+    host: Annotated[
+        str, typer.Option("--host", help="Bind address. Non-loopback requires MCPAUDIT_API_TOKEN.")
+    ] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port", min=1, max=65535)] = 8765,
+    log_level: Annotated[str, typer.Option("--log-level")] = "info",
+) -> None:
+    """Run the local HTTP API (needs the `server` extra: pip install 'mcpaudit[server]').
+
+    Configuration comes from environment variables: MCPAUDIT_API_TOKEN, MCPAUDIT_ALLOWED_HOSTS,
+    MCPAUDIT_SCAN_ROOTS, MCPAUDIT_DB, MCPAUDIT_OSV_DIR, MCPAUDIT_MAX_CONCURRENT_SCANS.
+    """
+    try:
+        from mcpaudit.api import server  # noqa: PLC0415 - optional dependency
+        from mcpaudit.api.config import ConfigError, config_from_env  # noqa: PLC0415
+    except ImportError:
+        fail("the API needs the optional server dependencies: pip install 'mcpaudit[server]'")
+    if log_level not in ("critical", "error", "warning", "info", "debug"):
+        fail("--log-level must be critical, error, warning, info or debug", EXIT_USAGE)
+    try:
+        config = config_from_env(storage.private_dir(storage.data_home()))
+        config.check_bind(host)
+    except ConfigError as exc:
+        fail(str(exc), EXIT_USAGE)
+    shown = f"[{host}]" if ":" in host else host
+    err.print(
+        f"MCPAudit API on http://{shown}:{port}/api/v1 (history: {config.db_path})", markup=False
+    )
+    if config.token is None:
+        err.print("No API token set: only reachable from this machine.", style="dim", markup=False)
+    if not config.scan_roots:
+        err.print(
+            "Server-side directory scans disabled (MCPAUDIT_SCAN_ROOTS unset).",
+            style="dim",
+            markup=False,
+        )
+    server.serve(config, host, port, log_level)
 
 
 # --------------------------------------------------------------------------- entry point

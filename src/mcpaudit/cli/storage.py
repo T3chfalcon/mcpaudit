@@ -1,21 +1,22 @@
-"""Local data directory for the CLI: saved scan results and the OSV store.
+"""Local data directory for the CLI: scan history database and OSV store.
 
 Location: $MCPAUDIT_HOME, else $XDG_DATA_HOME/mcpaudit, else ~/.local/share/mcpaudit.
-Directories are created 0700 and files 0600. Saved results are the same
-redacted JSON the `json` report format produces; nothing unredacted is stored.
+Directories are created 0700 and files 0600. The history database
+(`mcpaudit.db`) holds the same redacted JSON the `json` report format produces;
+nothing unredacted is stored. The API server uses the same database by default.
 """
 
 from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
 from mcpaudit.core.models import ScanResult
+from mcpaudit.core.textsafe import safe_snippet
 from mcpaudit.ingest.discovery import read_regular_file
-from mcpaudit.reporting.json_report import MAX_REPORT_BYTES, load_json_report, render_json
+from mcpaudit.persistence import ScanStore, StoreError
+from mcpaudit.reporting.json_report import MAX_REPORT_BYTES, load_json_report
 
 SCAN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$")
 
@@ -42,8 +43,31 @@ def default_db_dir() -> Path:
     return data_home() / "osv"
 
 
-def scans_dir() -> Path:
-    return data_home() / "scans"
+def history_db_path() -> Path:
+    override = os.environ.get("MCPAUDIT_DB")
+    return Path(override).expanduser() if override else data_home() / "mcpaudit.db"
+
+
+def open_history(create: bool = True) -> ScanStore | None:
+    """Open the history DB. With create=False, return None when it does not exist yet."""
+    path = history_db_path()
+    if not create and not path.exists():
+        return None
+    try:
+        return ScanStore(path)
+    except (StoreError, OSError) as exc:
+        raise StorageError(f"cannot open scan history {path}: {exc}") from None
+
+
+def project_name(target: Path, explicit: str | None) -> str:
+    """The project ID the engine will assign (used to look up earlier scans)."""
+    if explicit:
+        return safe_snippet(explicit, 200)
+    try:
+        name = target.resolve().name
+    except OSError:
+        name = target.name
+    return safe_snippet(name or "root", 200)
 
 
 def valid_scan_id(scan_id: str) -> bool:
@@ -63,53 +87,20 @@ def write_private(path: Path, text: str, *, overwrite: bool) -> None:
         fh.write(text)
 
 
-def save_result(result: ScanResult) -> Path:
-    if not valid_scan_id(result.scan_id):
-        raise StorageError("scan id is not safe to use as a file name")
-    directory = private_dir(scans_dir())
-    path = directory / f"{result.scan_id}.json"
-    write_private(path, render_json(result), overwrite=True)
-    return path
-
-
 def load_result(ref: str) -> ScanResult:
-    """Load by scan id (from the data directory) or by path to a JSON report."""
+    """Load by scan ID (from the history DB) or by path to a JSON report file."""
     candidate = Path(ref)
-    if valid_scan_id(ref) and not candidate.exists():
-        candidate = scans_dir() / f"{ref}.json"
-        if not candidate.exists():
-            raise StorageError(f"no saved scan with id {ref!r} (see `mcpaudit report --list`)")
-    try:
-        data = read_regular_file(candidate, MAX_REPORT_BYTES, follow_final_symlink=True)
-    except Exception:
-        raise StorageError(f"cannot read {ref!r}") from None
-    try:
-        return load_json_report(data.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as exc:
-        raise StorageError(str(exc) if isinstance(exc, ValueError) else "not UTF-8") from None
-
-
-@dataclass(frozen=True)
-class SavedScan:
-    scan_id: str
-    project_id: str
-    started_at: datetime
-    risk_rating: str
-    findings: int
-
-
-def list_saved(limit: int = 50) -> list[SavedScan]:
-    directory = scans_dir()
-    if not directory.is_dir():
-        return []
-    files = sorted(directory.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    out = []
-    for path in files[:limit]:
+    if candidate.is_file() or not valid_scan_id(ref):
         try:
-            r = load_result(str(path))
-        except StorageError:
-            continue
-        out.append(
-            SavedScan(r.scan_id, r.project_id, r.started_at, r.summary.risk_rating, len(r.findings))
-        )
-    return out
+            data = read_regular_file(candidate, MAX_REPORT_BYTES, follow_final_symlink=True)
+        except Exception:
+            raise StorageError(f"cannot read {ref!r}") from None
+        try:
+            return load_json_report(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise StorageError(str(exc) if isinstance(exc, ValueError) else "not UTF-8") from None
+    store = open_history(create=False)
+    result = store.get(ref) if store is not None else None
+    if result is None:
+        raise StorageError(f"no saved scan with id {ref!r} (see `mcpaudit history list`)")
+    return result

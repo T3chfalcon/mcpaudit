@@ -59,6 +59,8 @@ def _no_exec_no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket.socket, "connect_ex", _forbid("socket.connect_ex"))
     monkeypatch.setattr(socket, "create_connection", _forbid("socket.create_connection"))
     monkeypatch.setattr(socket, "getaddrinfo", _forbid("socket.getaddrinfo"))
+    # Throwaway test databases do not need durable writes (fsync is slow on busy disks).
+    monkeypatch.setenv("MCPAUDIT_DB_SYNCHRONOUS", "OFF")
 
 
 @pytest.fixture

@@ -120,6 +120,14 @@ class InventoryServer(_Frozen):
     location: SourceLocation
 
 
+class ToolFingerprint(_Frozen):
+    """Hash of a tool's model-visible definition (for change detection, MCP-TOOL-010)."""
+
+    server: str
+    tool: str
+    sha256: str
+
+
 class Inventory(_Frozen):
     """What was recognised, so a clean result still shows what was examined."""
 
@@ -132,6 +140,7 @@ class Inventory(_Frozen):
     oauth_documents: int
     unrecognised_files: list[str] = Field(default_factory=list)  # parsed, no MCP structure
     unrecognised_count: int = 0
+    tool_fingerprints: list[ToolFingerprint] = Field(default_factory=list)
 
 
 class ScanResult(_Frozen):
@@ -151,3 +160,4 @@ class ScanResult(_Frozen):
     inventory: Inventory
     vulndb: VulnDbStatus | None = None
     limitations: list[str]
+    compared_with: str | None = None  # scan whose tool definitions were compared

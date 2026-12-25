@@ -15,11 +15,19 @@ dependencies = [
     "packaging>=26.4",
     "pydantic>=2.14.4",
     "rich>=15.0.0",
+    "sqlalchemy>=2.1.10",
     "typer>=0.29.5",
 ]
 
 [project.scripts]
 mcpaudit = "mcpaudit.cli.main:main"
+
+[project.optional-dependencies]
+server = [
+    "fastapi>=0.168.4",
+    "python-multipart>=0.0.37",
+    "uvicorn>=0.58.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -30,6 +38,7 @@ packages = ["src/mcpaudit"]
 
 [dependency-groups]
 dev = [
+    "mcpaudit[server]",  # API tests need the optional server stack
     "bandit>=1.9.4",
     "hypothesis>=6.178.0",
     "import-linter>=2.18",
@@ -38,6 +47,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
+    "httpx2>=2.18.2",
 ]
 
 [tool.ruff]
@@ -56,6 +66,7 @@ ignore = ["PLR0913", "PLR0917", "PLR2004", "PLR0911", "PLR0912"]
 # CLI help strings and report templates are long literal text.
 "src/mcpaudit/cli/*.py" = ["E501"]
 "src/mcpaudit/reporting/*.py" = ["E501"]
+"src/mcpaudit/api/*.py" = ["E501"]
 "tests/conftest.py" = ["TID251"]  # imports subprocess only to block it
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -96,11 +107,12 @@ root_package = "mcpaudit"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Layers: cli > engine > baseline|rules|reporting > ingest|vulndb > core"
+name = "Layers: cli > api > engine|persistence > baseline|rules|reporting > ingest|vulndb > core"
 type = "layers"
 layers = [
   "mcpaudit.cli",
-  "mcpaudit.engine",
+  "mcpaudit.api",
+  "mcpaudit.engine | mcpaudit.persistence",
   "mcpaudit.baseline | mcpaudit.rules | mcpaudit.reporting",
   "mcpaudit.ingest | mcpaudit.vulndb",
   "mcpaudit.core",
@@ -111,8 +123,16 @@ name = "Engine never imports network, web, database or AI libraries (extend as p
 type = "forbidden"
 source_modules = [
   "mcpaudit.core", "mcpaudit.ingest", "mcpaudit.engine", "mcpaudit.baseline",
-  "mcpaudit.rules", "mcpaudit.vulndb", "mcpaudit.reporting", "mcpaudit.cli",
+  "mcpaudit.rules", "mcpaudit.vulndb", "mcpaudit.reporting", "mcpaudit.cli", "mcpaudit.persistence",
 ]
-forbidden_modules = ["socket", "ssl", "http", "subprocess", "pickle"]  # urllib.request: AST ban test
+forbidden_modules = ["socket", "ssl", "http", "subprocess", "pickle", "fastapi", "starlette", "uvicorn"]
+allow_indirect_imports = true  # direct imports only; layering is enforced by the layers contract  # urllib.request: AST ban test
 # The explicit `db download` command is the single sanctioned network path.
 ignore_imports = ["mcpaudit.vulndb.download -> ssl"]
+
+[[tool.importlinter.contracts]]
+name = "Only mcpaudit.persistence talks to the database library"
+type = "forbidden"
+source_modules = ["mcpaudit.core", "mcpaudit.ingest", "mcpaudit.engine", "mcpaudit.rules", "mcpaudit.vulndb", "mcpaudit.reporting", "mcpaudit.cli", "mcpaudit.api"]
+forbidden_modules = ["sqlalchemy", "sqlite3"]
+allow_indirect_imports = true

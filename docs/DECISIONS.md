@@ -133,7 +133,7 @@ scanned secrets. Unexpected errors print only the exception type and exit 3.
 results, so scans are saved as redacted JSON (0600, in a 0700 directory) under
 the user data directory. `--no-save` disables this. This is the same content as
 the JSON report, so nothing beyond what the user can already export is kept.
-The database-backed history arrives with the API in Phase 5.
+Superseded in Phase 5 by D-35.
 
 **D-31 Snapshot date for imported OSV data.** By default it is the newest
 `modified` timestamp among imported records, not the import time. Re-importing
@@ -157,3 +157,42 @@ a dependency. HTML reports have no scripts, inline CSS only, and a CSP of
 **D-34 Indicators in the terminal.** The findings table marks heuristic
 indicators with `*` after the severity and observations with `(obs)`. A
 separate Kind column would not fit an 80-column terminal.
+
+**D-35 One history database for CLI and API.** Scan history lives in SQLite
+(`<data home>/mcpaudit.db`) through SQLAlchemy 2.x, shared by the CLI and
+`mcpaudit serve`. The per-scan JSON files from Phase 4 are gone; `report`
+still accepts a JSON report path. SQLAlchemy is a core dependency (the CLI
+needs it). FastAPI, uvicorn and python-multipart are an optional `server`
+extra, so the CLI works without them.
+
+**D-36 Storage details.** The file is created 0600 before SQLite opens it, and
+SQLite gives the WAL and shared-memory files the same mode (tested).
+`secure_delete` overwrites purged rows. WAL journaling with
+`synchronous=NORMAL` was chosen because per-scan fsyncs cost seconds on slow
+disks; the newest history write can be lost on power failure, but the
+database is never corrupted. `MCPAUDIT_DB_SYNCHRONOUS` selects FULL, NORMAL or
+OFF (the test suite uses OFF). Timestamps are ISO-8601 UTC strings. A
+microsecond `saved_at` breaks ties between scans that finish in the same
+second.
+
+**D-37 Rug-pull detection reads history but the engine stays pure.** The engine
+emits tool-definition hashes (`inventory.tool_fingerprints`). The caller (CLI
+or API) looks up the previous scan of the same project and passes its hashes
+in `ScanRequest.previous_tools`. Only hashes are stored, so MCP-TOOL-010 can
+say *that* a definition changed, not *how*.
+
+**D-38 API exposure.** Loopback only by default. A non-loopback bind requires a
+24+ character bearer token, or the server refuses to start. Host allow-list,
+CSRF custom header plus Origin check, no CORS. Swagger/ReDoc are disabled
+because they load scripts from a CDN. TLS is the deployer's reverse proxy's
+job and is documented.
+
+**D-39 Uploads never touch disk.** Uploaded files are read into memory (≤ 20 ×
+5 MiB, streamed body cap) and scanned with `Engine.scan_sources`. Names are
+reduced to a sanitised base name, and directory structure is not preserved:
+`--client-format` / `client_format` covers formats that depend on location.
+
+**D-40 Overview statistics.** "Total findings" is reported twice, with explicit
+labels: across all stored scans, and open in each project's latest scan.
+Nothing is estimated or invented; an empty database returns zeros and empty
+lists.

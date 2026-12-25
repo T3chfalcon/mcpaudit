@@ -6,6 +6,27 @@ semantic versioning from its first release.
 
 ## [Unreleased]
 
+### Added (Phase 5: API and persistence)
+- SQLite scan history (SQLAlchemy 2.x) shared by the CLI and the API: redacted
+  results, findings index, tool-definition hashes, settings (retention). The
+  file is 0600, `secure_delete` is on, WAL journaling is used, and the schema
+  version is checked.
+- MCP-TOOL-010: tool definition changed since the previous scan of the same
+  project (rug-pull detection). Skipped on a project's first scan.
+- CLI: `history list|compare|delete|purge`, `serve`. `--fail-on-new` for CI
+  comparisons.
+- Local HTTP API (`mcpaudit serve`, optional `server` extra): uploads,
+  server-side directory scans confined to configured roots, scans, findings,
+  report downloads, comparison, rules, overview statistics, settings, purge.
+- API security: loopback bind by default, token mandatory off-loopback, Host
+  allow-list, CSRF header plus Origin check, no CORS, streamed body limit,
+  upload limits, concurrency limit, security headers, validation errors
+  without input echo, no CDN-loaded docs UI.
+
+### Changed
+- CLI saved scans moved from per-scan JSON files to the history database
+  (`report <id>` still accepts a JSON report path).
+
 ### Added (Phase 4: CLI)
 - `mcpaudit` command with `scan`, `report`, `rules list`, `rules show`,
   `db status`, `db import`, `db download` and `version`.

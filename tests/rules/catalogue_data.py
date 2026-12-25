@@ -13,7 +13,6 @@ PLANNED: list[tuple[str, str]] = [
     ("MCP-TOOL-005", "Raw query / code execution parameter"),
     ("MCP-TOOL-006", "Missing or permissive input schema"),
     ("MCP-TOOL-008", "Sensitive data access capability"),
-    ("MCP-TOOL-010", "Tool definition changed since baseline (needs scan history, Phase 5)"),
     ("MCP-AUTH-004", "Protected resource metadata missing or invalid (needs live mode)"),
     ("MCP-AUTH-007", "Broad OAuth scope requested"),
 ]

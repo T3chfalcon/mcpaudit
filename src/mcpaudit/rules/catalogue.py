@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 from mcpaudit.core.enums import Category
-from mcpaudit.core.rule import Rule
+from mcpaudit.core.rule import Rule, RuleMeta
 
 CATEGORY_TITLES = {
     Category.CONFIGURATION: "CFG: Configuration security",
@@ -97,3 +97,29 @@ def render_markdown(
         out += ["", "## Planned, not implemented", "", "| ID | Title |", "|---|---|"]
         out += [f"| {rid} | {_cell(t)} |" for rid, t in planned]
     return "\n".join(out) + "\n"
+
+
+def rule_to_dict(m: RuleMeta) -> dict[str, object]:
+    """JSON-ready rule metadata (CLI `rules --format json` and the API)."""
+    return {
+        "id": m.id,
+        "title": m.title,
+        "category": m.category.value,
+        "kind": m.kind.value,
+        "default_severity": m.default_severity.value,
+        "default_confidence": m.default_confidence.value,
+        "applies_to": sorted(k.value for k in m.applies_to),
+        "transports": sorted(t.value for t in m.transports) if m.transports else None,
+        "description": m.description,
+        "detection_logic": m.detection_logic,
+        "limitations": m.limitations,
+        "impact": m.impact,
+        "remediation": m.remediation,
+        "severity_modifiers": [
+            {"id": x.id, "severity": x.severity.value, "description": x.description}
+            for x in m.severity_modifiers
+        ],
+        "references": list(m.references),
+        "cwe": list(m.cwe),
+        "version": m.version,
+    }

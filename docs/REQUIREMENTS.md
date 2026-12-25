@@ -67,7 +67,8 @@ the absence of findings is never mistaken for full coverage.
 - **FR-IN-05 MUST** Directory walking: regular files only (no FIFOs,
   devices or sockets), symlinks not followed by default, never leave the
   scan root, default excludes (`.git`, `node_modules`, `.venv`, `venv`,
-  `__pycache__`, `dist`, `build`), configurable include/exclude globs.
+  `__pycache__`, `dist`, `build`, hidden tool caches; full list in CLI.md),
+  configurable include/exclude globs.
 - **FR-IN-06 MUST** Enforce limits (defaults, configurable down and, within
   hard caps, up): file size 5 MiB, total bytes 100 MiB, file count 10,000,
   directory depth 32, JSON nesting depth 64, string length 1 MiB.

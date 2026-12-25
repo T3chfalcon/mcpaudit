@@ -28,6 +28,13 @@ semantic versioning from its first release.
   keys; they are now redacted and escaped.
 - With `MCPAUDIT_API_TOKEN` set, the dashboard page itself required the token
   and could not load to ask for it. The token now guards `/api/` only.
+- Directory scans walked hidden tool caches (such as `.import_linter_cache`),
+  producing false MCP-SEC-005 indicators; they are now skipped.
+- MCP-SEC-005 reported module paths and host names stored under names
+  containing "auth", "token" or "secret".
+- The data directory could be created as 0775 when `db download` created it
+  as a parent; every created directory is now 0700, and an existing data
+  directory is tightened.
 
 ### Added (Phase 7: reporting and optional AI)
 - SARIF 2.1.0 report format (CLI `--format sarif`, API `?format=sarif`,

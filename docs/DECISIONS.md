@@ -321,3 +321,24 @@ token, matched case-insensitively and with leading slashes collapsed
 the arguments) on every request. The filter now cleans the message and each
 argument in place, leaves numbers as numbers, and sweeps formatted tracebacks.
 A test drives uvicorn's real `AccessFormatter`.
+
+## After Phase 8: first real-world run
+
+**D-62 Hidden tool caches are not scanned.** Running MCPAudit on its own repository
+produced seven MCP-SEC-005 indicators from `.import_linter_cache/`. Generated
+caches never hold client configuration, so discovery now skips any hidden
+directory ending in `_cache` or `-cache`, plus `.hypothesis`. Passing such a
+directory as the scan root still scans it.
+
+**D-63 Dotted identifiers are not generic secrets.** SEC-005 no longer reports
+values made only of lowercase identifier segments joined by dots (module paths,
+host names). Real tokens with dots, such as JWTs, are covered by their own
+rules, and mixed-case dotted secrets are still reported. A positive case pins
+that.
+
+**D-64 Every directory MCPAudit creates is 0700.** `Path.mkdir(parents=True,
+mode=0o700)` applies the mode only to the last component, so `db download`
+left the data home 0775. `core.fsutil.make_private_dirs` creates each missing
+component with 0700. MCPAudit's own data home (and directories inside it) is
+also tightened to 0700 if an earlier version created it more open. Directories
+outside it, or owned by another user, are never changed.

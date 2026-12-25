@@ -25,6 +25,7 @@ from typing import Any
 from packaging.utils import canonicalize_name
 
 from mcpaudit.core.enums import Severity
+from mcpaudit.core.fsutil import make_private_dirs
 from mcpaudit.core.rule import Advisory
 from mcpaudit.vulndb.cvss import LABELS, base_score, severity_from_score
 from mcpaudit.vulndb.versions import VersionError, is_affected
@@ -159,7 +160,7 @@ def import_records(
     if snapshot is None:
         raise VulnDbError("cannot determine snapshot date: records carry no `modified` timestamps")
     out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True, mode=0o700)
+    make_private_dirs(out)
     meta_path = out / "meta.json"
     meta: dict[str, Any] = {"format": STORE_FORMAT, "ecosystems": {}}
     if meta_path.exists():

@@ -28,6 +28,7 @@ from tests.rules.helpers import gh_token, mcp, stdio
 
 FIX = Path(__file__).parents[1] / "fixtures"
 CLEAN = FIX / "library" / "clean"
+OSV_FIXTURES = FIX / "osv"
 SUSPICIOUS = FIX / "library" / "suspicious"
 runner = CliRunner()
 
@@ -460,6 +461,22 @@ def test_report_list_empty() -> None:
 def test_no_save(isolated_home: Path) -> None:
     run("scan", str(CLEAN), "--no-save")
     assert not (isolated_home / "mcpaudit.db").exists()
+
+
+def test_db_import_creates_a_private_data_home(isolated_home: Path) -> None:
+    # Regression: the data home was created as a 0775 parent of the osv directory.
+    assert not isolated_home.exists()
+    result = run("db", "import", str(OSV_FIXTURES))
+    assert result.exit_code == 0, result.output
+    assert oct(isolated_home.stat().st_mode & 0o777) == oct(0o700)
+    assert oct((isolated_home / "osv").stat().st_mode & 0o777) == oct(0o700)
+
+
+def test_existing_world_readable_data_home_is_tightened(isolated_home: Path) -> None:
+    isolated_home.mkdir(mode=0o700)
+    isolated_home.chmod(0o775)
+    run("scan", str(CLEAN))
+    assert oct(isolated_home.stat().st_mode & 0o777) == oct(0o700)
 
 
 def test_history_db_is_private(isolated_home: Path) -> None:

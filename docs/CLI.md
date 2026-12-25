@@ -192,11 +192,21 @@ mcpaudit db download [-e npm|pypi|all] [--keep-archive] [--use-proxy-env]
 * OSV data comes from upstream databases under their own licences (mostly
   CC-BY 4.0). See the osv.dev documentation.
 
+## Directories skipped when scanning
+
+Version control (`.git`, `.hg`, `.svn`), dependency and build trees
+(`node_modules`, `.venv`, `venv`, `site-packages`, `dist`, `build`, `.next`,
+`coverage`, `htmlcov`), `__pycache__`, `.idea`, `.cache`, and hidden tool
+caches: `.tox`, `.nox`, and any hidden directory whose name ends in `_cache` or
+`-cache` (for example `.mypy_cache`, `.ruff_cache` or `.import_linter_cache`),
+plus `.hypothesis`. To scan one of these, pass it as the scan target itself.
+Use `--exclude` globs for anything else.
+
 ## Data locations
 
 | Item | Default | Override |
 |---|---|---|
-| Data directory | `$XDG_DATA_HOME/mcpaudit` or `~/.local/share/mcpaudit` (Linux and macOS) | `MCPAUDIT_HOME` |
+| Data directory | `$XDG_DATA_HOME/mcpaudit` or `~/.local/share/mcpaudit` (Linux and macOS), 0700. Every directory MCPAudit creates is 0700, and an existing data directory with group or other access is tightened to 0700 | `MCPAUDIT_HOME` |
 | Scan history | `<data>/mcpaudit.db` (SQLite, 0600, redacted results, `secure_delete`; shared with `mcpaudit serve`) | `MCPAUDIT_DB`, `--no-save` |
 | Vulnerability DB | `<data>/osv/` (0700) | `--db-dir` |
 

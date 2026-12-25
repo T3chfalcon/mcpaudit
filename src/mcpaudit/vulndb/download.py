@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import BinaryIO, Protocol
 from urllib.parse import urlsplit
 
+from mcpaudit.core.fsutil import make_private_dirs
 from mcpaudit.vulndb.store import ECOSYSTEMS, VulnDbError
 
 OSV_HOST = "storage.googleapis.com"
@@ -118,7 +119,7 @@ def download_export(
         declared = response.getheader("Content-Length")
         if declared and declared.isdigit() and int(declared) > max_bytes:
             raise VulnDbError("download refused: archive is larger than the size limit")
-        dest_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        make_private_dirs(dest_dir)
         fd, tmp_name = tempfile.mkstemp(prefix=f"osv-{ecosystem}-", suffix=".zip", dir=dest_dir)
         tmp = Path(tmp_name)
         try:

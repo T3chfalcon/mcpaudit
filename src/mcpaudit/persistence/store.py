@@ -23,6 +23,7 @@ from sqlalchemy.pool import StaticPool
 
 from mcpaudit.core.enums import CheckStatus
 from mcpaudit.core.fingerprint import tool_key
+from mcpaudit.core.fsutil import make_private_dirs
 from mcpaudit.core.models import ScanResult
 from mcpaudit.persistence.models import (
     SCHEMA_VERSION,
@@ -123,7 +124,7 @@ class Overview(BaseModel):
 
 
 def _secure_file(path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    make_private_dirs(path.parent)
     if not path.exists():
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         os.close(fd)

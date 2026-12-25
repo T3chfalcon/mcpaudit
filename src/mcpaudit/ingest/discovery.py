@@ -36,6 +36,8 @@ DEFAULT_EXCLUDED_DIRS = frozenset(
         ".mypy_cache",
         ".pytest_cache",
         ".ruff_cache",
+        ".import_linter_cache",
+        ".hypothesis",
         "site-packages",
         ".next",
         ".cache",
@@ -44,6 +46,16 @@ DEFAULT_EXCLUDED_DIRS = frozenset(
         ".idea",
     }
 )
+# Hidden tool caches (".foo_cache", ".bar-cache") hold generated data, never client
+# configuration, and their contents trip secret heuristics. A cache directory passed as the
+# scan root itself is still scanned.
+_CACHE_DIR_SUFFIXES = ("_cache", "-cache")
+
+
+def is_excluded_dir(name: str, excluded: frozenset[str]) -> bool:
+    return name in excluded or (name.startswith(".") and name.lower().endswith(_CACHE_DIR_SUFFIXES))
+
+
 CANDIDATE_SUFFIXES = (".json", ".jsonc", ".toml")
 MAX_DIAGNOSTICS = 500
 
@@ -188,7 +200,7 @@ def _walk(
             except OSError:
                 continue
             if is_dir:
-                if entry.name in excluded:
+                if is_excluded_dir(entry.name, excluded):
                     continue
                 if depth + 1 > limits.max_dir_depth:
                     result.diag(

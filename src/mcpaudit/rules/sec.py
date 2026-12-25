@@ -377,6 +377,9 @@ _NON_SECRET_SUFFIX = re.compile(
     r"timeout|description|help|hint|label|placeholder|location|provider|source)$"
 )
 _WORDISH = re.compile(r"^[A-Za-z]+(?:[ _\-][A-Za-z]+)*$")
+# Module paths and host names (``mcpaudit.core.enums``, ``api.example.com``): lowercase
+# identifier segments joined by dots. JWTs and provider tokens have their own rules.
+_DOTTED_IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_\-]*(?:\.[a-z_][a-z0-9_\-]*)+$")
 
 
 def _generic_candidate(key: str | None, value: str) -> bool:
@@ -389,7 +392,11 @@ def _generic_candidate(key: str | None, value: str) -> bool:
         return False
     if v.lower().startswith(("bearer ", "basic ", "http://", "https://", "/", "./", "~")):
         return False  # headers: SEC-006; URLs: SEC-004/TRN-002; paths are not secrets
-    if _WORDISH.match(v) or v.lower() in ("true", "false", "null", "none"):
+    if (
+        _WORDISH.match(v)
+        or _DOTTED_IDENTIFIER.match(v)
+        or v.lower() in ("true", "false", "null", "none")
+    ):
         return False
     return shannon_entropy(v) >= 3.0
 
@@ -411,7 +418,9 @@ class GenericSecret(Rule):
             characters, not a placeholder, not prose, Shannon entropy >= 3.0, and not already a
             known format (SEC-003). Confidence is high for 24+ characters with entropy >= 4.0.""",
         limitations="""Short or low-entropy real passwords are missed by design to keep false
-            positives low; secrets under innocuous names are not detected.""",
+            positives low; secrets under innocuous names are not detected. Values made only of
+            lowercase identifier segments joined by dots (module paths, host names) are not
+            reported.""",
         impact="Exposure of whatever system the credential protects.",
         remediation="""Replace the literal with an environment reference (`${NAME}`) or the
             client's secret-input feature, and rotate the exposed value.""",

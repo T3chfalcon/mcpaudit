@@ -133,6 +133,23 @@ CASES: list[Case] = [
         ),
     ),
     neg("MCP-SEC-005", "known-format-left-to-sec003", env(GH_TOKEN=gh_token("g2"))),
+    # Regression: module paths / host names under keys containing "auth" (an
+    # .import_linter_cache file once produced seven false positives).
+    neg(
+        "MCP-SEC-005",
+        "dotted-identifiers-are-not-secrets",
+        env(
+            AUTH_MODULE_IMPORTS="mcpaudit.rules.auth",
+            SECRET_STORE_HOST="vault.internal.example.com",
+            TOKEN_CLIENT="my_pkg.sub-module.client",
+        ),
+    ),
+    pos(
+        "MCP-SEC-005",
+        "dotted-secret-with-mixed-case-still-reported",
+        env(SERVICE_SECRET=f"{fake('dot1', 14)}.{fake('dot2', 14)}"),
+        count=1,
+    ),
     neg("MCP-SEC-005", "low-entropy", env(DB_PASSWORD="aaaabbbbaaaabbbb")),
     # SEC-006 header credentials
     pos(

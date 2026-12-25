@@ -12,6 +12,7 @@ import os
 import re
 from pathlib import Path
 
+from mcpaudit.core.fsutil import make_private_dirs, tighten_private_dir
 from mcpaudit.core.models import ScanResult
 from mcpaudit.core.textsafe import safe_snippet
 from mcpaudit.ingest.discovery import read_regular_file
@@ -35,7 +36,14 @@ def data_home(environ: dict[str, str] | None = None) -> Path:
 
 
 def private_dir(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    """Create ``path`` (and missing parents) with mode 0700. MCPAudit's own data home, and
+    directories inside it, are also tightened if an earlier version left them group- or
+    world-accessible."""
+    make_private_dirs(path)
+    home = data_home()
+    for directory in (home, path):
+        if directory == home or home in directory.parents:
+            tighten_private_dir(directory)
     return path
 
 
@@ -54,6 +62,8 @@ def open_history(create: bool = True) -> ScanStore | None:
     if not create and not path.exists():
         return None
     try:
+        if path.parent == data_home():
+            private_dir(path.parent)
         return ScanStore(path)
     except (StoreError, OSError) as exc:
         raise StorageError(f"cannot open scan history {path}: {exc}") from None

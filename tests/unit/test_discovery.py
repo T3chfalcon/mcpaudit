@@ -32,6 +32,18 @@ def test_finds_candidates_and_skips_excluded_dirs(tmp_path: Path, write) -> None
     assert result.examined == 4
 
 
+def test_hidden_tool_caches_are_skipped_but_scannable_as_root(tmp_path: Path, write) -> None:  # type: ignore[no-untyped-def]
+    # Regression: .import_linter_cache JSON tripped MCP-SEC-005 when scanning a project.
+    write(".mcp.json", "{}")
+    for cache in (".import_linter_cache", ".hypothesis", ".some_tool_cache", ".Other-Cache"):
+        write(f"{cache}/data.json", "{}")
+    write("not_hidden_cache/settings.json", "{}")
+    rels = [f.rel_path for f in discover(tmp_path, Limits()).files]
+    assert rels == [".mcp.json", "not_hidden_cache/settings.json"]
+    root = discover(tmp_path / ".some_tool_cache", Limits())
+    assert [f.rel_path for f in root.files] == ["data.json"]
+
+
 def test_output_order_is_deterministic(tmp_path: Path, write) -> None:  # type: ignore[no-untyped-def]
     for name in ["b.json", "a.json", "c/z.json", "c/a.json"]:
         write(name, "{}")

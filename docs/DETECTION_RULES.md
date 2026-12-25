@@ -50,7 +50,7 @@ default; declared modifiers set an absolute severity when they apply (DECISIONS 
 | [MCP-SEC-002](#mcp-sec-002) | Cloud provider credential in file | finding | critical | 4 / 1 |
 | [MCP-SEC-003](#mcp-sec-003) | API token with a known format in file | finding | high | 3 / 3 |
 | [MCP-SEC-004](#mcp-sec-004) | Credentials embedded in a URL or connection string | finding | high | 2 / 2 |
-| [MCP-SEC-005](#mcp-sec-005) | Literal secret stored under a sensitive name | indicator | medium | 2 / 3 |
+| [MCP-SEC-005](#mcp-sec-005) | Literal secret stored under a sensitive name | indicator | medium | 3 / 4 |
 | [MCP-SEC-006](#mcp-sec-006) | Literal credential in HTTP header configuration | finding | high | 2 / 2 |
 | [MCP-SEC-007](#mcp-sec-007) | JSON Web Token stored in file | finding | medium | 1 / 1 |
 | [MCP-TOOL-001](#mcp-tool-001) | Tool can execute arbitrary commands | indicator | high | 3 / 2 |
@@ -325,12 +325,12 @@ default; declared modifiers set an absolute severity when they apply (DECISIONS 
 - Applies to: document
 - Description: A value stored under a name such as *_TOKEN, *_SECRET, *_PASSWORD or *_API_KEY is a literal, high-entropy string rather than a reference to an environment variable or secret input.
 - Detection logic: Key name matches the sensitive-name pattern (and does not end in a non-secret suffix such as _URL, _FILE, _NAME, _ID); value is a literal of 12+ characters, not a placeholder, not prose, Shannon entropy >= 3.0, and not already a known format (SEC-003). Confidence is high for 24+ characters with entropy >= 4.0.
-- Limitations: Short or low-entropy real passwords are missed by design to keep false positives low; secrets under innocuous names are not detected.
+- Limitations: Short or low-entropy real passwords are missed by design to keep false positives low; secrets under innocuous names are not detected. Values made only of lowercase identifier segments joined by dots (module paths, host names) are not reported.
 - Impact: Exposure of whatever system the credential protects.
 - Remediation: Replace the literal with an environment reference (`${NAME}`) or the client's secret-input feature, and rotate the exposed value.
 - CWE: CWE-798, CWE-312
 - References: https://cwe.mitre.org/data/definitions/798.html, https://cwe.mitre.org/data/definitions/312.html
-- Tests: 2 positive, 3 negative
+- Tests: 3 positive, 4 negative
 
 ### MCP-SEC-006
 
